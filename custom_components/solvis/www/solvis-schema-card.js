@@ -124,7 +124,13 @@ class SolvisSchemaCard extends HTMLElement {
     const hz = n("compressorSpeed");
     const hpRunning = (hpPower !== null && hpPower > 0) || (hz !== null && hz > 0);
     const statusCode = n("statusHp");
-    const status = statusCode !== null ? STATUS_HP[statusCode] ?? `Status ${statusCode}` : null;
+    const rawStatus = statusCode !== null ? STATUS_HP[statusCode] ?? `Status ${statusCode}` : null;
+    const loadPumpOn = (this._num("loadPumpHeatPump") ?? 0) > 0;
+    const compressorOn = (this._num("compressorSpeed") ?? 0) > 0;
+    const special = ["Abtauen", "Warmwasser", "Störung", "Frostschutz", "Kühlen"];
+    const status = rawStatus && special.includes(rawStatus)
+      ? rawStatus
+      : compressorOn ? (loadPumpOn ? "Heizt" : "Läuft") : rawStatus;
     const loadPump = (n("loadPumpHeatPump") ?? 0) > 0;
     const hcPump = (n("pumpHc1") ?? 0) > 0;
     const dhwFlow = n("volumeFlowHotWater") ?? 0;
@@ -246,7 +252,7 @@ class SolvisSchemaCard extends HTMLElement {
   .solvis .hit { cursor: pointer; }
   .solvis .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .solvis .kpi { background: ${C.paper}; border-radius: 14px; padding: 10px 12px; }
-  .solvis .lbl { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: ${C.ink2}; text-transform: uppercase; }
+  .solvis .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: ${C.ink2}; text-transform: uppercase; }
   .solvis .num { font-size: 28px; font-weight: 800; font-stretch: 62%; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .solvis .num span { font-size: 12px; font-weight: 500; color: ${C.mute}; margin-left: 3px; font-stretch: 100%; }
   @media (max-width: 520px) { .solvis .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -261,8 +267,8 @@ class SolvisSchemaCard extends HTMLElement {
   <div class="kpis">
     ${kpi("Wärme", fmt(hpPower), "kW", "hpPower")}
     ${kpi("COP", hpRunning ? fmt(cop) : "–", copToday ? `heute ${fmt(copToday)}` : "", "hpElectricalInputPower")}
-    ${kpi("WP-Strom heute", fmt(elecToday), "kWh", "sum_electricalEnergyHeatPump")}
-    ${kpi("Heizpatrone heute", fmt(heaterToday), "kWh", "sum_heatEnergyElectricalHeatingElement")}
+    ${kpi("Strom heute", fmt(elecToday), "kWh", "sum_electricalEnergyHeatPump")}
+    ${kpi("Patrone heute", fmt(heaterToday), "kWh", "sum_heatEnergyElectricalHeatingElement")}
   </div>
 </div>
 </ha-card>`;
