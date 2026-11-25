@@ -355,6 +355,9 @@ def _make_channel(defs: Definitions, entry: dict[str, Any], version: Version | N
     name = defs.io_label(io_use, entry.get("name") or str(entry["id"]))
     special = {}
     for raw_key, label in (entry.get("specialValues") or {}).items():
+        # "off"/"on" of relay outputs are regular values, not sensor faults.
+        if label.rsplit(".", 1)[-1] in ("off", "on"):
+            continue
         special[raw_key] = defs.special_value_label(label)
     return Channel(
         id=entry["id"],

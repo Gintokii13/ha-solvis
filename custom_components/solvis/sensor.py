@@ -48,6 +48,18 @@ _UNIT_MAP: dict[str, tuple[str | None, SensorDeviceClass | None]] = {
 # Logging groups worth showing by default even when currently zero.
 _DEFAULT_IO_GROUPS = {"heatPump", "heatingElement", "pv2Heat", "temperature"}
 
+# Values used by the schema card; always enabled.
+CARD_KEYS = {
+    "pumpHc1",
+    "pumpCirculation",
+    "pumpHotWater",
+    "volumeFlowHotWater",
+    "loadPumpHeatPump",
+    "statusHp",
+    "heatingElementStage",
+    "pv2HeatPower",
+}
+
 
 def _special(channel: Channel, value: Any) -> str | None:
     if value is None or not channel.special_values:
@@ -106,7 +118,7 @@ class SolvisIoSensor(SolvisEntity, SensorEntity):
         unused = _special(channel, value) is not None or (
             value in (0, None) and channel.io_group not in _DEFAULT_IO_GROUPS
         )
-        self._attr_entity_registry_enabled_default = not unused
+        self._attr_entity_registry_enabled_default = key in CARD_KEYS or not unused
 
     def _current(self) -> tuple[Channel, Any] | None:
         return self.coordinator.data.io_values.get(self._key)
