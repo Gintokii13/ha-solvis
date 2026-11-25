@@ -1,0 +1,274 @@
+"""Sensors for Solvis."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfElectricPotential,
+    UnitOfEnergy,
+    UnitOfPower,
+    UnitOfPressure,
+    UnitOfTemperature,
+    UnitOfTime,
+    UnitOfVolumeFlowRate,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
+
+from . import SolvisConfigEntry
+from .const import WRITABLE_USER_LEVELS
+from .coordinator import SolvisCoordinator
+from .definitions import Channel, Definitions, ParameterValue
+from .entity import SolvisEntity
+
+_UNIT_MAP: dict[str, tuple[str | None, SensorDeviceClass | None]] = {
+    "°C": (UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE),
+    "K": (UnitOfTemperature.KELVIN, None),
+    "W": (UnitOfPower.WATT, SensorDeviceClass.POWER),
+    "kW": (UnitOfPower.KILO_WATT, SensorDeviceClass.POWER),
+    "kWh": (UnitOfEnergy.KILO_WATT_HOUR, SensorDeviceClass.ENERGY),
+    "bar": (UnitOfPressure.BAR, SensorDeviceClass.PRESSURE),
+    "V": (UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE),
+    "%": (PERCENTAGE, None),
+    "l/min": (UnitOfVolumeFlowRate.LITERS_PER_MINUTE, SensorDeviceClass.VOLUME_FLOW_RATE),
+    "l/h": (UnitOfVolumeFlowRate.LITERS_PER_HOUR, SensorDeviceClass.VOLUME_FLOW_RATE),
+    "h": (UnitOfTime.HOURS, SensorDeviceClass.DURATION),
+}
+
+# Logging groups worth showing by default even when currently zero.
+_DEFAULT_IO_GROUPS = {"heatPump", "heatingElement", "pv2Heat", "temperature"}
+
+
+def _special(channel: Channel, value: Any) -> str | None:
+    if value is None or not channel.special_values:
+        return None
+    for key, label in channel.special_values.items():
+        try:
+            if abs(float(key) - float(value)) < 1e-6:
+                return label
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: SolvisConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up sensors."""
+    coordinator = entry.runtime_data.coordinator
+    defs = entry.runtime_data.defs
+    data = coordinator.data
+    entities: list[SensorEntity] = []
+
+    for key, (channel, value) in data.io_values.items():
+        entities.append(SolvisIoSensor(coordinator, key, channel, value))
+    for key, (channel, _value) in data.counters.items():
+        entities.append(SolvisCounterSensor(coordinator, key, channel))
+    if data.parameters:
+        for param in data.parameters.values.values():
+            if not param.ui.get("label") or param.ui.get("show") is False:
+                continue
+            entities.append(SolvisParameterSensor(coordinator, defs, param))
+    for name, series in (data.signals or {}).items():
+        if isinstance(series, list):
+            entities.append(SolvisSignalSensor(coordinator, name))
+    entities.append(SolvisEventSensor(coordinator))
+    entities.append(SolvisLastDataSensor(coordinator))
+    async_add_entities(entities)
+
+
+class SolvisIoSensor(SolvisEntity, SensorEntity):
+    """A logging value (minute resolution)."""
+
+    def __init__(self, coordinator: SolvisCoordinator, key: str, channel: Channel, value: Any) -> None:
+        super().__init__(coordinator, f"io_{key}")
+        self._key = key
+        self._attr_name = channel.name
+        unit, device_class = _UNIT_MAP.get(channel.unit or "", (channel.unit, None))
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        if device_class != SensorDeviceClass.ENERGY:
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        if channel.decimals:
+            self._attr_suggested_display_precision = channel.decimals
+        unused = _special(channel, value) is not None or (
+            value in (0, None) and channel.io_group not in _DEFAULT_IO_GROUPS
+        )
+        self._attr_entity_registry_enabled_default = not unused
+
+    def _current(self) -> tuple[Channel, Any] | None:
+        return self.coordinator.data.io_values.get(self._key)
+
+    @property
+    def native_value(self) -> Any:
+        item = self._current()
+        if item is None:
+            return None
+        channel, value = item
+        if _special(channel, value) is not None:
+            return None
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        item = self._current()
+        if item is None:
+            return None
+        label = _special(*item)
+        attrs: dict[str, Any] = {"portal_id": item[0].id}
+        if label:
+            attrs["status"] = label
+        return attrs
+
+
+class SolvisCounterSensor(SolvisEntity, SensorEntity):
+    """A cumulative counter from the portal (energy, run time, starts)."""
+
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, coordinator: SolvisCoordinator, key: str, channel: Channel) -> None:
+        super().__init__(coordinator, f"sum_{key}")
+        self._key = key
+        self._attr_name = channel.name
+        unit, device_class = _UNIT_MAP.get(channel.unit or "", (channel.unit, None))
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        if device_class == SensorDeviceClass.ENERGY:
+            self._attr_suggested_display_precision = 2
+        if channel.unit is None:
+            self._attr_icon = "mdi:counter"
+
+    @property
+    def native_value(self) -> Any:
+        item = self.coordinator.data.counters.get(self._key)
+        return item[1] if item else None
+
+
+class SolvisParameterSensor(SolvisEntity, SensorEntity):
+    """Read-only view of a control parameter."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: SolvisCoordinator, defs: Definitions, param: ParameterValue) -> None:
+        super().__init__(coordinator, f"param_{param.id}")
+        self._defs = defs
+        self._id = param.id
+        self._attr_name = f"Parameter {defs.parameter_label(param.ui.get('label'), param.id)}"
+        unit = param.type.get("unit")
+        if param.type.get("class") == "range" and unit:
+            mapped, device_class = _UNIT_MAP.get(unit, (unit, None))
+            self._attr_native_unit_of_measurement = mapped
+            if device_class not in (SensorDeviceClass.ENERGY, SensorDeviceClass.DURATION):
+                self._attr_device_class = device_class
+
+    @property
+    def native_value(self) -> Any:
+        params = self.coordinator.data.parameters
+        if params is None or self._id not in params.values:
+            return None
+        param = params.values[self._id]
+        if param.type.get("class") == "enum" and isinstance(param.value, str):
+            return self._defs.enum_label(param.value)
+        return param.value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        params = self.coordinator.data.parameters
+        if params is None or self._id not in params.values:
+            return None
+        param = params.values[self._id]
+        return {
+            "parameter_id": param.id,
+            "row": f"{param.group}/{param.index}",
+            "raw": param.raw,
+            "access_level": param.ui.get("user"),
+            "writable": param.ui.get("user") in WRITABLE_USER_LEVELS,
+        }
+
+
+class SolvisSignalSensor(SolvisEntity, SensorEntity):
+    """Latest value of a device signal."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SolvisCoordinator, name: str) -> None:
+        super().__init__(coordinator, f"signal_{name}")
+        self._signal = name
+        self._attr_translation_key = None
+        self._attr_name = f"Signal {name}"
+
+    @property
+    def native_value(self) -> Any:
+        series = (self.coordinator.data.signals or {}).get(self._signal)
+        if not isinstance(series, list) or not series:
+            return None
+        latest = max(series, key=lambda item: item.get("timestamp", ""))
+        return latest.get("value")
+
+
+class SolvisEventSensor(SolvisEntity, SensorEntity):
+    """Most recent device event (message)."""
+
+    _attr_name = "Letzte Meldung"
+    _attr_icon = "mdi:message-alert-outline"
+
+    def __init__(self, coordinator: SolvisCoordinator) -> None:
+        super().__init__(coordinator, "last_event")
+
+    def _events(self) -> list[dict[str, Any]]:
+        return sorted(self.coordinator.data.events or [], key=lambda e: e.get("timestamp", 0), reverse=True)
+
+    @property
+    def native_value(self) -> Any:
+        events = self._events()
+        if not events:
+            return "keine"
+        code = (events[0].get("data") or [None])[0]
+        return f"Code {code}"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        events = self._events()
+        return {
+            "count_14_days": len(events),
+            "events": [
+                {
+                    "time": dt_util.utc_from_timestamp(e.get("timestamp", 0)).isoformat(),
+                    "code": (e.get("data") or [None])[0],
+                    "data": e.get("data"),
+                }
+                for e in events[:10]
+            ],
+        }
+
+
+class SolvisLastDataSensor(SolvisEntity, SensorEntity):
+    """Timestamp of the most recent logging row in the portal."""
+
+    _attr_name = "Letzte Portaldaten"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SolvisCoordinator) -> None:
+        super().__init__(coordinator, "last_data")
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self.coordinator.io_time
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        super()._handle_coordinator_update()

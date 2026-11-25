@@ -1,0 +1,176 @@
+"""Data update coordinator for the Solvis integration."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+import logging
+import time
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import SolvisAuthError, SolvisPortalClient, SolvisPortalError
+from .const import (
+    DOMAIN,
+    EVENTS_LOOKBACK_SECONDS,
+    FAST_INTERVAL,
+    IO_LOOKBACK_SECONDS,
+    SLOW_INTERVAL,
+    SUMS_LOOKBACK_SECONDS,
+)
+from .definitions import (
+    Channel,
+    Definitions,
+    ParameterModel,
+    Version,
+    counter_applicable,
+    counter_channels,
+    logging_columns,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass
+class SolvisData:
+    """Everything the entities need."""
+
+    version: Version | None = None
+    io_timestamp: int | None = None
+    io_values: dict[str, tuple[Channel, Any]] = field(default_factory=dict)
+    io_raw: dict[str, Any] | None = None
+    counters: dict[str, tuple[Channel, Any]] = field(default_factory=dict)
+    counters_timestamp: int | None = None
+    counters_raw: list[dict[str, Any]] = field(default_factory=list)
+    parameters: ParameterModel | None = None
+    parameters_raw: dict[str, Any] | None = None
+    timeframes_raw: dict[str, Any] | None = None
+    events: list[dict[str, Any]] = field(default_factory=list)
+    signals: dict[str, Any] = field(default_factory=dict)
+
+
+class SolvisCoordinator(DataUpdateCoordinator[SolvisData]):
+    """Polls the SolvisPortal."""
+
+    config_entry: ConfigEntry
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        client: SolvisPortalClient,
+        device_id: str,
+        defs: Definitions,
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN} portal",
+            update_interval=FAST_INTERVAL,
+        )
+        self.client = client
+        self.device_id = device_id
+        self.defs = defs
+        self._slow_due = 0.0
+        self.data = SolvisData()
+
+    def request_slow_refresh(self) -> None:
+        """Fetch parameters/time programs on the next update."""
+        self._slow_due = 0.0
+
+    async def _async_update_data(self) -> SolvisData:
+        data = self.data if self.data is not None else SolvisData()
+        now = int(time.time())
+        try:
+            if time.monotonic() >= self._slow_due:
+                await self._update_slow(data, now)
+                self._slow_due = time.monotonic() + SLOW_INTERVAL.total_seconds()
+            await self._update_io(data, now)
+            await self._update_sums(data, now)
+            await self._update_signals(data)
+        except SolvisAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except SolvisPortalError as err:
+            raise UpdateFailed(str(err)) from err
+        return data
+
+    async def _update_slow(self, data: SolvisData, now: int) -> None:
+        params = await self.client.get_parameters(self.device_id)
+        data.parameters_raw = params
+        if params:
+            version = Version.parse(params.get("deviceVersion")) or data.version
+            data.version = version
+            model = ParameterModel(self.defs, version)
+            model.update(params.get("parameterRows", []))
+            data.parameters = model
+        try:
+            data.timeframes_raw = await self.client.get_timeframes(self.device_id)
+        except SolvisPortalError as err:
+            _LOGGER.debug("Time programs not available: %s", err)
+        try:
+            data.events = await self.client.get_events(self.device_id, now - EVENTS_LOOKBACK_SECONDS)
+        except SolvisPortalError as err:
+            _LOGGER.debug("Events not available: %s", err)
+
+    def _context(self, data: SolvisData) -> dict[str, Any]:
+        return data.parameters.context() if data.parameters else {}
+
+    async def _update_io(self, data: SolvisData, now: int) -> None:
+        rows = await self.client.get_io_data(self.device_id, now - IO_LOOKBACK_SECONDS, now)
+        if not rows:
+            return
+        row = max(rows, key=lambda r: r.get("timestamp", 0))
+        values = row.get("values") or []
+        version = Version.parse(row.get("deviceVersion")) or data.version
+        data.version = version
+        columns = logging_columns(self.defs, version, self._context(data), len(values))
+        result: dict[str, tuple[Channel, Any]] = {}
+        for column, raw in zip(columns, values, strict=False):
+            if column is None:
+                continue
+            key = column.key
+            if key in result:
+                key = f"{key}_{column.id}"
+            result[key] = (column, column.scale(raw))
+        data.io_values = result
+        data.io_timestamp = int(row.get("timestamp", 0))
+        data.io_raw = row
+
+    async def _update_sums(self, data: SolvisData, now: int) -> None:
+        tz = str(dt_util.get_default_time_zone())
+        rows = await self.client.get_sums(self.device_id, now - SUMS_LOOKBACK_SECONDS, now, tz)
+        if not rows:
+            return
+        rows.sort(key=lambda r: r.get("timestamp", 0))
+        latest = rows[-1]
+        channels = counter_channels(self.defs, data.version, self._context(data))
+        result: dict[str, tuple[Channel, Any]] = {}
+        for position, raw in enumerate(latest.get("data") or []):
+            if position >= len(channels) or not counter_applicable(self.defs, position, data.version):
+                continue
+            channel = channels[position]
+            invalid = raw == 0xFFFFFFFF if channel.data_type == "uint32" else raw == 0xFFFF
+            result[channel.key] = (channel, None if invalid else channel.scale(raw))
+        data.counters = result
+        data.counters_timestamp = int(latest.get("timestamp", 0))
+        data.counters_raw = rows[-3:]
+
+    async def _update_signals(self, data: SolvisData) -> None:
+        end = dt_util.utcnow()
+        try:
+            data.signals = await self.client.get_signals(self.device_id, end - timedelta(hours=6), end)
+        except SolvisPortalError as err:
+            _LOGGER.debug("Signals not available: %s", err)
+
+    @property
+    def io_time(self) -> datetime | None:
+        """Timestamp of the latest logging row."""
+        if not self.data or not self.data.io_timestamp:
+            return None
+        return dt_util.utc_from_timestamp(self.data.io_timestamp)

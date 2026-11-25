@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SolvisPortal",
+        "description": "Credentials of the SolvisPortal (solvisportal.de).",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "device": {
+        "title": "Select system",
+        "data": {
+          "device_id": "System"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid email or password.",
+      "cannot_connect": "Cannot reach the SolvisPortal.",
+      "mfa": "Multi-factor login is not supported.",
+      "no_devices": "No system is paired with this account."
+    },
+    "abort": {
+      "already_configured": "This system is already configured.",
+      "reauth_successful": "Re-authentication successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "allow_write": "Allow changing controller settings from Home Assistant"
+        }
+      }
+    }
+  }
+}

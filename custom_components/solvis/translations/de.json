@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SolvisPortal",
+        "description": "Zugangsdaten des SolvisPortals (solvisportal.de).",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "device": {
+        "title": "Anlage wählen",
+        "data": {
+          "device_id": "Anlage"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Erneut anmelden",
+        "data": {
+          "password": "Passwort"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "E-Mail oder Passwort falsch.",
+      "cannot_connect": "SolvisPortal nicht erreichbar.",
+      "mfa": "Zwei-Faktor-Anmeldung wird nicht unterstützt.",
+      "no_devices": "Im Konto ist keine Anlage gekoppelt."
+    },
+    "abort": {
+      "already_configured": "Diese Anlage ist bereits eingerichtet.",
+      "reauth_successful": "Anmeldung erneuert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "data": {
+          "allow_write": "Einstellungen der Heizung aus Home Assistant ändern erlauben"
+        }
+      }
+    }
+  }
+}
