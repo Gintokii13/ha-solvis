@@ -24,11 +24,9 @@ def _io_row():
 
 
 def _sums_row():
-    data = [0] * 17
-    data[12] = 213_456   # heating element heat 213.456 kWh
-    data[16] = 9_876_543  # heat pump electric 9876.543 kWh
-    data[13] = 4321
-    return {"data": data, "timestamp": NOW - 300}
+    # Layout as transferred for firmware 3.19.x (16 counters).
+    return {"data": [0, 0, 64, 0, 248, 0, 3136, 1754, 3153200, 0, 0, 215700, 6811, 6892, 25355300, 6766200], "timestamp": NOW - 300}
+
 
 
 async def test_setup_and_write(hass: HomeAssistant) -> None:
@@ -63,10 +61,10 @@ async def test_setup_and_write(hass: HomeAssistant) -> None:
         ents = {e.unique_id: e.entity_id for e in er.async_entries_for_config_entry(reg, entry.entry_id)}
 
         heat = hass.states.get(ents[f"{DEVICE}_sum_heatEnergyElectricalHeatingElement"])
-        assert heat.state == "213.456"
+        assert heat.state == "215.7"
         assert heat.attributes["unit_of_measurement"] == "kWh"
         elec = hass.states.get(ents[f"{DEVICE}_sum_electricalEnergyHeatPump"])
-        assert elec.state == "9876.543"
+        assert elec.state == "6766.2"
         s1 = hass.states.get(ents[f"{DEVICE}_io_temperatureBuffer"]) if f"{DEVICE}_io_temperatureBuffer" in ents else None
         outdoor = [k for k in ents if k.startswith(f"{DEVICE}_io_") and "utdoor" in k]
         assert outdoor, sorted(ents)

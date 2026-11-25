@@ -28,7 +28,6 @@ from .definitions import (
     Definitions,
     ParameterModel,
     Version,
-    counter_applicable,
     counter_channels,
     logging_columns,
 )
@@ -150,11 +149,15 @@ class SolvisCoordinator(DataUpdateCoordinator[SolvisData]):
         rows.sort(key=lambda r: r.get("timestamp", 0))
         latest = rows[-1]
         channels = counter_channels(self.defs, data.version, self._context(data))
+        values = latest.get("data") or []
+        if len(values) != len(channels):
+            _LOGGER.warning(
+                "Counter row has %s values but the model defines %s counters; values may be misassigned",
+                len(values),
+                len(channels),
+            )
         result: dict[str, tuple[Channel, Any]] = {}
-        for position, raw in enumerate(latest.get("data") or []):
-            if position >= len(channels) or not counter_applicable(self.defs, position, data.version):
-                continue
-            channel = channels[position]
+        for channel, raw in zip(channels, values, strict=False):
             invalid = raw == 0xFFFFFFFF if channel.data_type == "uint32" else raw == 0xFFFF
             result[channel.key] = (channel, None if invalid else channel.scale(raw))
         data.counters = result

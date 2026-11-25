@@ -406,10 +406,15 @@ def logging_columns(
 
 
 def counter_channels(defs: Definitions, version: Version | None, ctx: dict[str, Any]) -> list[Channel]:
-    """Counters in the order the portal transfers them."""
-    return [_make_channel(defs, entry, version, ctx) for entry in defs.io["sums"]]
+    """Counters in the order the portal transfers them.
 
-
-def counter_applicable(defs: Definitions, position: int, version: Version | None) -> bool:
-    """Whether the counter at a position exists for this firmware."""
-    return _entry_ok(defs.io["sums"][position], version)
+    The portal only transfers counters that exist for the controller firmware,
+    so entries outside the version range are skipped before positions are
+    assigned.
+    """
+    return [
+        _make_channel(defs, entry, version, ctx)
+        for entry in defs.io["sums"]
+        if _entry_ok(entry, version)
+        and (entry.get("conds") is None or evaluate_condition(entry["conds"], ctx))
+    ]
