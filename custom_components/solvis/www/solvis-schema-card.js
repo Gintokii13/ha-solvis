@@ -26,6 +26,9 @@ const fmt = (v, d = 1) =>
     ? "–"
     : Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
 
+const FLOW_MS = 1800;
+const phase = (ms) => `-${Date.now() % ms}ms`;
+
 class SolvisSchemaCard extends HTMLElement {
   setConfig(config) {
     this._config = config || {};
@@ -114,7 +117,12 @@ class SolvisSchemaCard extends HTMLElement {
 
   _pipe(d, active, hot, dashed = false) {
     const color = active ? (hot ? C.hot : C.cold) : C.pipe;
-    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 2 : 1.6}" stroke-linecap="round" stroke-linejoin="round"${dashed ? ' stroke-dasharray="4 4"' : ""}/>`;
+    const base = `<path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 2 : 1.6}" stroke-linecap="round" stroke-linejoin="round"${dashed ? ' stroke-dasharray="4 4"' : ""}/>`;
+    if (!active || dashed) return base;
+    // Small beads travel along the pipe in flow direction. The negative delay
+    // keeps the phase continuous when the card re-renders.
+    const flow = `<path d="${d}" class="flow" fill="none" stroke="${C.card}" stroke-width="1.1" stroke-linecap="round" stroke-dasharray="0.1 11.9" style="animation-delay:${phase(FLOW_MS)}"/>`;
+    return base + flow;
   }
 
   _render() {
@@ -123,6 +131,8 @@ class SolvisSchemaCard extends HTMLElement {
     const hpElec = n("hpElectricalInputPower");
     const hz = n("compressorSpeed");
     const hpRunning = (hpPower !== null && hpPower > 0) || (hz !== null && hz > 0);
+    // One turn per 3 s at low speed, faster as the compressor speeds up.
+    const fanMs = Math.round(Math.min(3000, Math.max(900, 90000 / Math.max(hz ?? 30, 1))));
     const statusCode = n("statusHp");
     const rawStatus = statusCode !== null ? STATUS_HP[statusCode] ?? `Status ${statusCode}` : null;
     const loadPumpOn = (this._num("loadPumpHeatPump") ?? 0) > 0;
@@ -176,7 +186,9 @@ class SolvisSchemaCard extends HTMLElement {
   <g class="hit" data-key="hpPower">
     <rect x="40" y="218" width="110" height="74" rx="10" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.4"/>
     <circle cx="112" cy="255" r="24" fill="none" stroke="${hpRunning ? C.ink2 : C.line}" stroke-width="1.4"/>
-    <path d="M112 255 L112 236 M112 255 L128 265 M112 255 L96 265" stroke="${hpRunning ? C.ink2 : C.line}" stroke-width="1.4" stroke-linecap="round"/>
+    <g${hpRunning ? ` class="spin" style="animation-duration:${fanMs}ms;animation-delay:${phase(fanMs)}"` : ""}>
+      <path d="M112 255 L112 236 M112 255 L128 265 M112 255 L96 265" stroke="${hpRunning ? C.ink2 : C.line}" stroke-width="1.4" stroke-linecap="round"/>
+    </g>
     <rect x="52" y="230" width="26" height="14" rx="3" fill="none" stroke="${C.line}" stroke-width="1.2"/>
   </g>
   ${this._pump(212, 274, hpRunning && loadPump, "loadPumpHeatPump")}
@@ -226,7 +238,7 @@ class SolvisSchemaCard extends HTMLElement {
 
   <!-- PV2Heat -->
   ${this._has("pv2HeatPower") ? `
-    ${this._pipe("M370 280 H470", pv2On, true)}
+    ${this._pipe("M470 280 H370", pv2On, true)}
     <g class="hit" data-key="pv2HeatPower">
       <rect x="470" y="264" width="80" height="32" rx="8" fill="${C.card}" stroke="${pv2On ? C.ink2 : C.line}" stroke-width="1.4"/>
       <text x="510" y="284" text-anchor="middle" class="chip" fill="${C.ink2}">PV2Heat ${pv2On ? `${fmt(pv2, 0)} W` : ""}</text>
@@ -260,6 +272,11 @@ class SolvisSchemaCard extends HTMLElement {
   .solvis .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: ${C.ink2}; text-transform: uppercase; }
   .solvis .num { font-size: 28px; font-weight: 800; font-stretch: 62%; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .solvis .num span { font-size: 12px; font-weight: 500; color: ${C.mute}; margin-left: 3px; font-stretch: 100%; }
+  .solvis .flow { animation: solvis-flow ${FLOW_MS}ms linear infinite; }
+  .solvis .spin { transform-box: view-box; transform-origin: 112px 255px; animation: solvis-spin 2000ms linear infinite; }
+  @keyframes solvis-flow { to { stroke-dashoffset: -12; } }
+  @keyframes solvis-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .solvis .flow { display: none; } .solvis .spin { animation: none; } }
   @media (max-width: 520px) { .solvis .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 <div class="solvis">

@@ -9,12 +9,17 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+)
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
+import voluptuous as vol
 
 from .api import SolvisAuthError, SolvisPortalClient, SolvisPortalError
 from .const import CONF_DEVICE_ID, DOMAIN, PLATFORMS
@@ -37,8 +42,37 @@ _CARD_URL = "/solvis_static"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
+SERVICE_IMPORT_HISTORY = "import_history"
+_IMPORT_HISTORY_SCHEMA = vol.Schema(
+    {vol.Optional("days", default=30): vol.All(vol.Coerce(int), vol.Range(min=1, max=365))}
+)
+
+
+async def _async_import_history(call: ServiceCall) -> ServiceResponse:
+    """Backfill counter statistics of every loaded Solvis entry."""
+    from .history import async_import_history  # noqa: PLC0415
+
+    hass = call.hass
+    if "recorder" not in hass.config.components:
+        raise HomeAssistantError("The recorder is not running")
+    result: dict[str, int] = {}
+    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        try:
+            result.update(await async_import_history(hass, entry, call.data["days"]))
+        except SolvisPortalError as err:
+            raise HomeAssistantError(f"Portal request failed: {err}") from err
+    return {"imported": result}
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the dashboard card shipped with the integration."""
+    """Register services and serve the dashboard card shipped with the integration."""
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_IMPORT_HISTORY,
+        _async_import_history,
+        schema=_IMPORT_HISTORY_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     if getattr(hass, "http", None) is None:
         return True
     integration = await async_get_integration(hass, DOMAIN)

@@ -42,5 +42,17 @@
         }
       }
     }
+  },
+  "services": {
+    "import_history": {
+      "name": "Import counter history",
+      "description": "Fills the long-term statistics of the counter sensors with the daily values stored in the SolvisPortal, for the time before Home Assistant recorded them itself.",
+      "fields": {
+        "days": {
+          "name": "Days",
+          "description": "How many days to import."
+        }
+      }
+    }
   }
 }

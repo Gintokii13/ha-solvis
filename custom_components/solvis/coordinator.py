@@ -118,6 +118,10 @@ class SolvisCoordinator(DataUpdateCoordinator[SolvisData]):
         except SolvisPortalError as err:
             _LOGGER.debug("Events not available: %s", err)
 
+    def context(self, data: SolvisData) -> dict[str, Any]:
+        """Conditions of the installed system (heat pump, heating circuits ...)."""
+        return self._context(data)
+
     def _context(self, data: SolvisData) -> dict[str, Any]:
         return data.parameters.context() if data.parameters else {}
 

@@ -42,5 +42,17 @@
         }
       }
     }
+  },
+  "services": {
+    "import_history": {
+      "name": "Zählerverlauf importieren",
+      "description": "Füllt die Langzeitstatistik der Zähler-Sensoren mit den Tageswerten aus dem SolvisPortal, für die Zeit, bevor Home Assistant sie selbst aufgezeichnet hat.",
+      "fields": {
+        "days": {
+          "name": "Tage",
+          "description": "Wie viele Tage importiert werden."
+        }
+      }
+    }
   }
 }

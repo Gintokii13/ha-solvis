@@ -219,7 +219,14 @@ class SolvisPortalClient:
             body["nextToken"] = token
         return rows
 
-    async def get_sums(self, device_id: str, start: int, end: int | None = None, timezone: str | None = None) -> list[dict[str, Any]]:
+    async def get_sums(
+        self,
+        device_id: str,
+        start: int,
+        end: int | None = None,
+        timezone: str | None = None,
+        max_pages: int = 10,
+    ) -> list[dict[str, Any]]:
         """Counter snapshots."""
         body: dict[str, Any] = {"start": start}
         if end is not None:
@@ -227,7 +234,7 @@ class SolvisPortalClient:
         if timezone:
             body["timezone"] = timezone
         rows: list[dict[str, Any]] = []
-        for _ in range(10):
+        for _ in range(max_pages):
             result = await self._request("POST", f"/api/devices/{device_id}/sums", body) or {}
             rows.extend(result.get("sums", []))
             token = result.get("nextToken")
