@@ -57,6 +57,10 @@ class SolvisParameterSelect(SolvisEntity, SelectEntity):
         self._attr_entity_registry_enabled_default = param.id in DEFAULT_ENABLED_PARAMETERS
 
     @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        return {"solvis_key": f"set_{self._id}"}
+
+    @property
     def current_option(self) -> str | None:
         params = self.coordinator.data.parameters
         if params is None or self._id not in params.values:

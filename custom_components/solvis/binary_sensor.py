@@ -43,6 +43,10 @@ class SolvisRunningSensor(SolvisEntity, BinarySensorEntity):
         self._attr_name = name
 
     @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        return {"solvis_key": f"running_{self._key}"}
+
+    @property
     def is_on(self) -> bool | None:
         item = self.coordinator.data.io_values.get(self._key)
         if item is None or item[1] is None:
@@ -58,6 +62,10 @@ class SolvisReheatingSensor(SolvisEntity, BinarySensorEntity):
 
     def __init__(self, coordinator: SolvisCoordinator) -> None:
         super().__init__(coordinator, "reheating_active")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        return {"solvis_key": "reheating_active"}
 
     @property
     def is_on(self) -> bool | None:

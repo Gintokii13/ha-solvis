@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .api import SolvisAuthError, SolvisPortalClient, SolvisPortalError
-from .const import CONF_DEVICE_ID, PLATFORMS
+from .const import CONF_DEVICE_ID, DOMAIN, PLATFORMS
 from .coordinator import SolvisCoordinator
 from .definitions import Definitions
 
@@ -26,6 +32,22 @@ class SolvisRuntimeData:
 
 
 type SolvisConfigEntry = ConfigEntry[SolvisRuntimeData]
+
+_CARD_URL = "/solvis_static"
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the dashboard card shipped with the integration."""
+    if getattr(hass, "http", None) is None:
+        return True
+    integration = await async_get_integration(hass, DOMAIN)
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(_CARD_URL, str(Path(__file__).parent / "www"), cache_headers=False)]
+    )
+    if "frontend" in hass.config.components:
+        add_extra_js_url(hass, f"{_CARD_URL}/solvis-schema-card.js?v={integration.version}")
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SolvisConfigEntry) -> bool:

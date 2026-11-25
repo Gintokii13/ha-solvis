@@ -127,7 +127,7 @@ class SolvisIoSensor(SolvisEntity, SensorEntity):
         if item is None:
             return None
         label = _special(*item)
-        attrs: dict[str, Any] = {"portal_id": item[0].id}
+        attrs: dict[str, Any] = {"solvis_key": self._key, "portal_id": item[0].id}
         if label:
             attrs["status"] = label
         return attrs
@@ -154,6 +154,13 @@ class SolvisCounterSensor(SolvisEntity, SensorEntity):
     def native_value(self) -> Any:
         item = self.coordinator.data.counters.get(self._key)
         return item[1] if item else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "solvis_key": f"sum_{self._key}",
+            "today": self.coordinator.data.counters_today.get(self._key),
+        }
 
 
 class SolvisParameterSensor(SolvisEntity, SensorEntity):
@@ -191,6 +198,7 @@ class SolvisParameterSensor(SolvisEntity, SensorEntity):
             return None
         param = params.values[self._id]
         return {
+            "solvis_key": f"param_{param.id}",
             "parameter_id": param.id,
             "row": f"{param.group}/{param.index}",
             "raw": param.raw,
@@ -264,6 +272,8 @@ class SolvisLastDataSensor(SolvisEntity, SensorEntity):
 
     def __init__(self, coordinator: SolvisCoordinator) -> None:
         super().__init__(coordinator, "last_data")
+
+    _attr_extra_state_attributes = {"solvis_key": "last_data"}
 
     @property
     def native_value(self) -> datetime | None:

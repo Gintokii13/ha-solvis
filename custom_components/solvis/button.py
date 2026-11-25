@@ -34,6 +34,8 @@ class SolvisReheatButton(SolvisEntity, ButtonEntity):
     def __init__(self, coordinator: SolvisCoordinator) -> None:
         super().__init__(coordinator, "reheat")
 
+    _attr_extra_state_attributes = {"solvis_key": "reheat"}
+
     async def async_press(self) -> None:
         try:
             await self.coordinator.client.activate_reheating(self.coordinator.device_id)

@@ -44,6 +44,7 @@ class SolvisData:
     io_values: dict[str, tuple[Channel, Any]] = field(default_factory=dict)
     io_raw: dict[str, Any] | None = None
     counters: dict[str, tuple[Channel, Any]] = field(default_factory=dict)
+    counters_today: dict[str, Any] = field(default_factory=dict)
     counters_timestamp: int | None = None
     counters_raw: list[dict[str, Any]] = field(default_factory=list)
     parameters: ParameterModel | None = None
@@ -156,11 +157,18 @@ class SolvisCoordinator(DataUpdateCoordinator[SolvisData]):
                 len(values),
                 len(channels),
             )
+        midnight = int(dt_util.start_of_local_day().timestamp())
+        baseline = next((r for r in rows if r.get("timestamp", 0) >= midnight - 120), None)
+        base_values = (baseline or {}).get("data") or []
         result: dict[str, tuple[Channel, Any]] = {}
-        for channel, raw in zip(channels, values, strict=False):
+        today: dict[str, Any] = {}
+        for index, (channel, raw) in enumerate(zip(channels, values, strict=False)):
             invalid = raw == 0xFFFFFFFF if channel.data_type == "uint32" else raw == 0xFFFF
             result[channel.key] = (channel, None if invalid else channel.scale(raw))
+            if not invalid and index < len(base_values) and raw >= base_values[index]:
+                today[channel.key] = channel.scale(raw - base_values[index])
         data.counters = result
+        data.counters_today = today
         data.counters_timestamp = int(latest.get("timestamp", 0))
         data.counters_raw = rows[-3:]
 

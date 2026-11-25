@@ -80,7 +80,7 @@ class SolvisParameterNumber(SolvisEntity, NumberEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"parameter_id": self._id}
+        return {"solvis_key": f"set_{self._id}", "parameter_id": self._id}
 
     async def async_set_native_value(self, value: float) -> None:
         if not self._attr_native_min_value <= value <= self._attr_native_max_value:
