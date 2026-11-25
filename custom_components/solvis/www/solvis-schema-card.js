@@ -117,11 +117,11 @@ class SolvisSchemaCard extends HTMLElement {
 
   _pipe(d, active, hot, dashed = false) {
     const color = active ? (hot ? C.hot : C.cold) : C.pipe;
-    const base = `<path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 2 : 1.6}" stroke-linecap="round" stroke-linejoin="round"${dashed ? ' stroke-dasharray="4 4"' : ""}/>`;
+    const base = `<path d="${d}" fill="none" stroke="${color}" stroke-width="${active ? 2.8 : 1.6}" stroke-linecap="round" stroke-linejoin="round"${dashed ? ' stroke-dasharray="4 4"' : ""}/>`;
     if (!active || dashed) return base;
     // Small beads travel along the pipe in flow direction. The negative delay
     // keeps the phase continuous when the card re-renders.
-    const flow = `<path d="${d}" class="flow" fill="none" stroke="${C.card}" stroke-width="1.1" stroke-linecap="round" stroke-dasharray="0.1 11.9" style="animation-delay:${phase(FLOW_MS)}"/>`;
+    const flow = `<path d="${d}" class="flow" fill="none" stroke="${C.card}" stroke-opacity="0.9" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="3 11" style="animation-delay:${phase(FLOW_MS)}"/>`;
     return base + flow;
   }
 
@@ -274,7 +274,7 @@ class SolvisSchemaCard extends HTMLElement {
   .solvis .num span { font-size: 12px; font-weight: 500; color: ${C.mute}; margin-left: 3px; font-stretch: 100%; }
   .solvis .flow { animation: solvis-flow ${FLOW_MS}ms linear infinite; }
   .solvis .spin { transform-box: view-box; transform-origin: 112px 255px; animation: solvis-spin 2000ms linear infinite; }
-  @keyframes solvis-flow { to { stroke-dashoffset: -12; } }
+  @keyframes solvis-flow { to { stroke-dashoffset: -14; } }
   @keyframes solvis-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .solvis .flow { display: none; } .solvis .spin { animation: none; } }
   @media (max-width: 520px) { .solvis .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
