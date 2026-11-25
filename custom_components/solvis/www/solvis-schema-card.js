@@ -137,6 +137,7 @@ class SolvisSchemaCard extends HTMLElement {
     const dhwPump = (n("pumpHotWater") ?? 0) > 0 || dhwFlow > 0;
     const circPump = (n("pumpCirculation") ?? 0) > 0;
     const heater = (n("heatingElementStage") ?? 0) > 0;
+    const reheating = this._st("reheating_active")?.state === "on";
     const pv2 = n("pv2HeatPower");
     const pv2On = pv2 !== null && pv2 > 0;
     const cop = hpPower && hpElec ? hpPower / hpElec : null;
@@ -193,9 +194,9 @@ class SolvisSchemaCard extends HTMLElement {
   ${this._dot(286, 140, "heatBufferTop", 298, 144)}
   ${this._dot(286, 200, "storageTankReference", 298, 204)}
   ${this._dot(286, 258, "heatBufferBottom", 298, 262)}
-  ${heater || heaterToday ? `<g class="hit" data-key="sum_heatEnergyElectricalHeatingElement">
-    <rect x="255" y="302" width="130" height="22" rx="11" fill="${heater ? C.warn : C.paper2}"/>
-    <text x="320" y="317" text-anchor="middle" class="chip" fill="${heater ? C.card : C.ink2}">${heater ? "Heizpatrone läuft" : `Heizpatrone ${fmt(heaterToday)} kWh`}</text>
+  ${heater ? `<g class="hit" data-key="heatingElementStage">
+    <rect x="255" y="302" width="130" height="22" rx="11" fill="${C.warn}"/>
+    <text x="320" y="317" text-anchor="middle" class="chip" fill="${C.card}">Heizpatrone läuft</text>
   </g>` : ""}
 
   <!-- domestic hot water station -->
@@ -217,6 +218,10 @@ class SolvisSchemaCard extends HTMLElement {
   ${this._dot(590, 164, "coldWater", 590, 182, "middle")}
   ${this._has("circulation") ? `<g class="hit" data-key="circulation"><text x="514" y="150" class="val" text-anchor="middle">${fmt(n("circulation"))}°</text><text x="514" y="122" class="sub" text-anchor="middle">Zirkulation</text></g>` : ""}
   <text x="456" y="56" class="head">WARMWASSER</text>
+  ${reheating ? `<g class="hit" data-key="reheating_active">
+    <rect x="452" y="218" width="120" height="22" rx="11" fill="${C.warn}"/>
+    <text x="512" y="233" text-anchor="middle" class="chip" fill="${C.card}">Nachheizung läuft</text>
+  </g>` : ""}
   <text x="456" y="206" class="sub">${dhwSet !== null ? `Soll ${fmt(dhwSet, 0)}°` : ""}${dhwFlow > 0 ? ` · ${fmt(dhwFlow)} l/min` : ""}</text>
 
   <!-- PV2Heat -->
@@ -267,8 +272,8 @@ class SolvisSchemaCard extends HTMLElement {
   <div class="kpis">
     ${kpi("Wärme", fmt(hpPower), "kW", "hpPower")}
     ${kpi("COP", hpRunning ? fmt(cop) : "–", copToday ? `heute ${fmt(copToday)}` : "", "hpElectricalInputPower")}
-    ${kpi("Strom heute", fmt(elecToday), "kWh", "sum_electricalEnergyHeatPump")}
-    ${kpi("Patrone heute", fmt(heaterToday), "kWh", "sum_heatEnergyElectricalHeatingElement")}
+    ${kpi("Strom", fmt(elecToday), "kWh heute", "sum_electricalEnergyHeatPump")}
+    ${kpi("Heizpatrone", fmt(heaterToday), "kWh heute", "sum_heatEnergyElectricalHeatingElement")}
   </div>
 </div>
 </ha-card>`;
