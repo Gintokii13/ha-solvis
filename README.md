@@ -18,11 +18,27 @@ based on the SolvisPortal (cloud).
 
 ## Installation
 
-Copy `custom_components/solvis` into your Home Assistant `config/custom_components`
-folder (or add this repository to HACS as a custom repository) and restart.
-Then add the integration *Solvis* and log in with your SolvisPortal account.
+The repository is not part of the store catalog; add it by link.
 
-Multi-factor authentication on the portal account is not supported.
+**Marketplace (Home Assistant 2026.11 and later)**
+
+1. *Settings → Marketplace*. Accept the notice and connect a GitHub account
+   (required for custom repositories).
+2. *Add from link* → `https://github.com/Gintokii13/ha-solvis`.
+3. Install *Solvis* and restart Home Assistant.
+
+**HACS (older Home Assistant):** add the repository as a custom repository of
+type *Integration*, install, restart.
+
+**Manual:** copy `custom_components/solvis` into `config/custom_components` and
+restart.
+
+Then add the integration *Solvis* under *Settings → Devices & services* and log in
+with your SolvisPortal account. Multi-factor authentication on the portal account
+is not supported.
+
+The system schema card (`custom:solvis-schema-card`) is registered as a dashboard
+resource automatically (YAML resource mode: loaded as extra module instead).
 
 ## Notes
 
@@ -30,6 +46,13 @@ Multi-factor authentication on the portal account is not supported.
 - Writing is limited to parameters that end users can change in the portal.
   It can be switched off in the integration options.
 - Data in the portal lags a few minutes behind the controller.
+
+## Documentation (German)
+
+- [Funktionsweise und Vergleich mit Solvis Control](docs/funktionsweise.md) – how the
+  integration works, what runs locally and what in the cloud
+- [Werte-Vergleich](docs/werte-vergleich.md) – which values this integration and
+  [Solvis Control](https://github.com/LarsK1/hass_solvis_control) provide
 
 ## Development
 

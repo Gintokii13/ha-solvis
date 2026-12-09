@@ -7,6 +7,7 @@ from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.lovelace.resources import ResourceStorageCollection
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
@@ -80,8 +81,32 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         [StaticPathConfig(_CARD_URL, str(Path(__file__).parent / "www"), cache_headers=False)]
     )
     if "frontend" in hass.config.components:
-        add_extra_js_url(hass, f"{_CARD_URL}/solvis-schema-card.js?v={integration.version}")
+        await _async_register_card(hass, f"{_CARD_URL}/solvis-schema-card.js?v={integration.version}")
     return True
+
+
+async def _async_register_card(hass: HomeAssistant, url: str) -> None:
+    """Load the card before dashboards render.
+
+    A card loaded only as extra module can arrive after a dashboard is built;
+    nested layout cards then keep showing a configuration error. As a dashboard
+    resource it loads like any other custom card. YAML resource mode falls back
+    to the extra module.
+    """
+    resources = getattr(hass.data.get("lovelace"), "resources", None)
+    if not isinstance(resources, ResourceStorageCollection):
+        add_extra_js_url(hass, url)
+        return
+    if not resources.loaded:
+        await resources.async_load()
+        resources.loaded = True
+    base = url.split("?")[0]
+    for item in resources.async_items():
+        if item.get("url", "").split("?")[0] == base:
+            if item["url"] != url:
+                await resources.async_update_item(item["id"], {"url": url})
+            return
+    await resources.async_create_item({"res_type": "module", "url": url})
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SolvisConfigEntry) -> bool:
