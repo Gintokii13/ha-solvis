@@ -124,6 +124,8 @@ class SolvisIoSensor(SolvisEntity, SensorEntity):
             self._attr_state_class = SensorStateClass.MEASUREMENT
         if channel.decimals:
             self._attr_suggested_display_precision = channel.decimals
+        if "pump" in key.lower():
+            self._attr_icon = "mdi:pump"
         unused = _special(channel, value) is not None or (
             value in (0, None) and channel.io_group not in _DEFAULT_IO_GROUPS
         )

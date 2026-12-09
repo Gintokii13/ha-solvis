@@ -7,6 +7,8 @@ Modbus-Registerliste von
 Welche Werte tatsächlich als Entität erscheinen, hängt bei beiden von Anlagentyp,
 Firmware und Konfiguration ab.
 
+Zum Wechsel von Solvis Control siehe [umstieg-von-solvis-control.md](umstieg-von-solvis-control.md).
+
 Legende: ✅ vorhanden · ✏️ auch schreibbar · ➖ nicht vorhanden · ☁️ über das Portal · 🏠 lokal per Modbus
 
 Diese Integration liest das Portal und – wenn eine IP-Adresse eingetragen ist –
