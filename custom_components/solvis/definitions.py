@@ -469,11 +469,17 @@ def logging_columns(
         if len(candidate) == expected_len:
             _LOGGER.debug("Logging columns matched with assumed context %s", guess)
             return candidate
-    _LOGGER.warning(
-        "Logging row has %s values but the model defines %s columns; values may be misassigned",
-        expected_len,
-        len(columns),
-    )
+    if expected_len > len(columns):
+        # Newer firmware appends columns; the portal maps by position and ignores them too.
+        _LOGGER.debug(
+            "Logging row has %s values, the model knows %s; trailing values ignored", expected_len, len(columns)
+        )
+    else:
+        _LOGGER.warning(
+            "Logging row has %s values but the model defines %s columns; values may be misassigned",
+            expected_len,
+            len(columns),
+        )
     return columns
 
 

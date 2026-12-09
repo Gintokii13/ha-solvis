@@ -68,10 +68,12 @@ Home Assistant (Integration „solvis“) ────────────�
 - Ohne Internet oder bei Störungen des Portals gibt es keine neuen Werte.
 - Die Portal-Schnittstelle ist nicht öffentlich dokumentiert und kann sich ohne
   Ankündigung ändern.
-- **Firmware-Updates der SC-3 können das Datenmodell ändern.** Passt die Länge der
-  Logging-Zeile nicht zum Modell, steht im Log „Logging row has N values but the
-  model defines M columns“; einzelne Werte können dann falsch zugeordnet sein, bis
-  das Modell aus der aktuellen Portal-Webseite nachgezogen ist.
+- **Firmware-Updates der SC-3 können die Logging-Zeile verlängern.** Neue Werte
+  hängt die SC-3 hinten an; die Integration ordnet wie die Portal-Webseite nach
+  Position zu und ignoriert unbekannte Werte am Ende. Nur wenn eine Zeile
+  *kürzer* ist als das Modell, steht im Log eine Warnung („values may be
+  misassigned“); dann muss das Modell aus der aktuellen Portal-Webseite
+  nachgezogen werden.
 
 ---
 
@@ -126,5 +128,5 @@ Home Assistant (Integration „solvis“) ────────────�
 
 - **Steuern und schnelle Werte:** Solvis Control (lokal, sofort, ohne Internet).
 - **Meldungen, Detailwerte, Zähler, Langzeitverlauf:** diese Integration.
-- **Nach einem Firmware-Update der SC-3** beide prüfen: hier auf die Log-Warnung
+- **Nach einem Firmware-Update der SC-3** beide prüfen: hier auf eine Log-Warnung
   zur Spaltenzahl achten, bei Solvis Control auf unplausible Werte.

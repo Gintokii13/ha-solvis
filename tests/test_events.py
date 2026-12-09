@@ -15,3 +15,18 @@ def test_describe_event() -> None:
     )
     assert defs.describe_event([46, 0, 0, 1], new).startswith(defs.event_text("leakage")[:10])
     assert defs.describe_event([99, 5, 6, 1], new) == "Meldung 99 (5/6)"
+
+
+def test_longer_logging_row_is_not_a_warning(caplog) -> None:
+    """Firmware 3.24 appends columns the model does not know; positions stay valid."""
+    from custom_components.solvis.definitions import logging_columns
+
+    defs = Definitions.load()
+    version = Version.parse("MA3.24.15")
+    ctx = {"systemType": "hp"}
+    known = logging_columns(defs, version, ctx)
+    cols = logging_columns(defs, version, ctx, len(known) + 10)
+    assert cols == known
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    logging_columns(defs, version, ctx, len(known) - 1)
+    assert [r for r in caplog.records if r.levelname == "WARNING"]
