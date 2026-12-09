@@ -62,6 +62,37 @@ class Version:
         return f"{self.major}.{self.minor}.{self.patch}"
 
 
+# Event codes with a fixed text (portal web client, firmware 3.x).
+_EVENT_TEXT_KEYS: dict[int, str] = {
+    3: "fuseNbg", 4: "overTemperature", 5: "deltaTSolar", 6: "solarBufferFull",
+    9: "systemPressure", 10: "condensate", 20: "solarPressure", 21: "noVoltageAtSt1",
+    31: "hpMiaVolumetricFlowSensor", 37: "fillModeIws", 38: "gasBubbles", 39: "hpManualOff",
+    40: "hpLocked", 41: "electricHeatingElement", 42: "wpAlsonic", 43: "hkAlsonic",
+    44: "lowPressureNotification", 45: "lowPressureError", 46: "leakage", 47: "hotGas",
+    48: "pressureSensor", 49: "electricHeatingElement", 51: "blockingTime",
+    58: "highPressureSensorError", 61: "lowPressureSensorNotification", 62: "lowPressureSensorError",
+    63: "defrostNotification", 64: "defrostError", 65: "defrostInfo",
+    67: "overheatingNotification", 68: "overheatingError",
+    71: "volumetricFlowNotification", 72: "volumetricFlowError", 73: "connectionHp",
+    76: "rotarySwitch", 78: "missingIwsParameters",
+}
+
+# PV2Heat (code 27): bit field up to firmware 3.21.8, error number afterwards.
+_PV2HEAT_BITS_OLD: dict[int, str] = {1: "pv2heat0x1", 2: "pv2heat0x2", 4: "pv2heat0x4"}
+_PV2HEAT_NEW: dict[int, Any] = {
+    1: "pv2HeatMstbTriggered", 2: "pv2HeatPowerMeterTampered", 4: "pv2HeatNoConnection",
+    10: {1: "pv2HeatT1Disconnected", 2: "pv2HeatT1ShortCircuit"},
+    11: {1: "pv2HeatT2Disconnected", 2: "pv2HeatT2ShortCircuit"},
+    12: {1: "pv2HeatT3Disconnected", 2: "pv2HeatT3ShortCircuit"},
+    13: {1: "pv2HeatT4Disconnected", 2: "pv2HeatT4ShortCircuit"},
+    14: "pv2HeatMstbTriggered", 15: "pv2HeatStbBridgeRemoved", 16: "pv2HeatOvertempHeatingElement",
+    17: "pv2HeatEmergencyOperation", 18: "pv2HeatReleaseBridgeRemoved", 19: "pv2HeatPowerMeterTampered",
+}
+
+# Event type, 4th entry of an event (portal: activated/deactivated/acknowledged/unlocked).
+EVENT_ACTIVATED = 1
+
+
 def _load(name: str) -> Any:
     with (_DEF_DIR / name).open(encoding="utf-8") as handle:
         return json.load(handle)
@@ -103,6 +134,44 @@ class Definitions:
     def event_text(self, key: str) -> str | None:
         """German text of a device event key."""
         return self.labels.get("DeviceEventTexts", {}).get(key)
+
+    def describe_event(self, data: list[int], version: Version | None) -> str:
+        """German text of a raw event entry ``[code, para1, para2, type]``.
+
+        Follows the portal web client for firmware 3.x. shortcut: codes with
+        parameter-dependent texts (heat source, heat pump, sensor check ...)
+        fall back to the raw numbers; port their handlers when one shows up.
+        """
+        code, para1, para2 = (list(data) + [None, None, None])[:3]
+        if code == 0:
+            return self._restart_text(para1 or 0, para2 or 0, version)
+        if code == 27:
+            if version is not None and version.compare("3.21.8") <= 0:
+                key = _PV2HEAT_BITS_OLD.get(para1)
+            else:
+                key = _PV2HEAT_NEW.get(para1)
+                if isinstance(key, dict):
+                    key = key.get(para2)
+            text = self.event_text(key) if key else None
+            return f"{self.event_text('pv2heatPrefix')} {text or f'({para1}/{para2})'}"
+        key = _EVENT_TEXT_KEYS.get(code)
+        text = self.event_text(key) if key else None
+        return text or f"Meldung {code} ({para1}/{para2})"
+
+    def _restart_text(self, para1: int, para2: int, version: Version | None) -> str:
+        reason = {0: "restartReasonSoftware", 1: "restartReasonPower", 2: "restartReasonPower", 128: "restartReasonWatchdog"}
+        parts = [self.event_text(reason[para1 >> 4]) or ""] if (para1 >> 4) in reason else ["Neustart."]
+        if para1 & 15 == 3:
+            parts.append(self.event_text("restartDowngrade") or "")
+        elif para1 & 15 == 4:
+            old = f"{para2 // 10000}.{para2 % 10000 // 100}.{para2 % 100}" if 0 < para2 // 10000 <= 50 else None
+            text = self.event_text("restartUpdate1") or ""
+            if old:
+                text += f"{self.event_text('restartUpdate2')}{old}"
+            if version is not None:
+                text += f"{self.event_text('restartUpdate3')}{version}"
+            parts.append(text + ".")
+        return " ".join(p for p in parts if p)
 
     def special_value_label(self, key: str) -> str:
         """Label for special logging values (open/short circuit ...)."""

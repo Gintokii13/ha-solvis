@@ -28,7 +28,7 @@ from homeassistant.util import dt as dt_util
 from . import SolvisConfigEntry
 from .const import WRITABLE_USER_LEVELS
 from .coordinator import SolvisCoordinator
-from .definitions import Channel, Definitions, ParameterValue
+from .definitions import EVENT_ACTIVATED, Channel, Definitions, ParameterValue
 from .entity import SolvisEntity
 
 _UNIT_MAP: dict[str, tuple[str | None, SensorDeviceClass | None]] = {
@@ -239,6 +239,12 @@ class SolvisSignalSensor(SolvisEntity, SensorEntity):
         return latest.get("value")
 
 
+def _is_active(event: dict[str, Any]) -> bool:
+    """Whether a raw event marks a message coming (not going or acknowledged)."""
+    data = event.get("data") or []
+    return len(data) > 3 and data[3] == EVENT_ACTIVATED
+
+
 class SolvisEventSensor(SolvisEntity, SensorEntity):
     """Most recent device event (message)."""
 
@@ -251,23 +257,32 @@ class SolvisEventSensor(SolvisEntity, SensorEntity):
     def _events(self) -> list[dict[str, Any]]:
         return sorted(self.coordinator.data.events or [], key=lambda e: e.get("timestamp", 0), reverse=True)
 
+    def _text(self, event: dict[str, Any]) -> str:
+        return self.coordinator.defs.describe_event(event.get("data") or [], self.coordinator.data.version)
+
     @property
     def native_value(self) -> Any:
         events = self._events()
-        if not events:
-            return "keine"
-        code = (events[0].get("data") or [None])[0]
-        return f"Code {code}"
+        return self._text(events[0]) if events else "keine"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         events = self._events()
+        day_ago = dt_util.utcnow().timestamp() - 24 * 3600
         return {
+            # shortcut: the portal query is capped at 50 events, so both counts saturate there.
             "count_14_days": len(events),
+            "count_24h": sum(
+                1 for e in events
+                if e.get("timestamp", 0) >= day_ago and _is_active(e)
+            ),
+            "active": bool(events) and _is_active(events[0]),
             "events": [
                 {
                     "time": dt_util.utc_from_timestamp(e.get("timestamp", 0)).isoformat(),
                     "code": (e.get("data") or [None])[0],
+                    "text": self._text(e),
+                    "active": _is_active(e),
                     "data": e.get("data"),
                 }
                 for e in events[:10]

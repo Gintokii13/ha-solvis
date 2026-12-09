@@ -72,6 +72,10 @@ async def test_setup_and_write(hass: HomeAssistant) -> None:
         stage = hass.states.get(ents[f"{DEVICE}_running_heatingElementStage"])
         assert stage.state == "on"
 
+        event = hass.states.get(ents[f"{DEVICE}_last_event"])
+        assert event.state == "Meldung 12 (0/0)"
+        assert event.attributes["active"] is True and event.attributes["count_24h"] == 1
+
         dhw = ents[f"{DEVICE}_set_dhwSetValue"]
         assert hass.states.get(dhw).state == "43.0"
         await hass.services.async_call("number", "set_value", {"entity_id": dhw, "value": 45}, blocking=True)

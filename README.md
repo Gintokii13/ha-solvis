@@ -13,7 +13,7 @@ based on the SolvisPortal (cloud).
 - Control parameters (read-only, diagnostic) and writable end-user parameters
   (e.g. hot water set point, heating circuit operating mode)
 - Button to start hot water reheating
-- Device events (messages)
+- Device events (messages) in plain German text, as shown by the portal
 - Diagnostics download with the raw portal data
 
 ## Installation
