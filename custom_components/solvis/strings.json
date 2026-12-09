@@ -37,10 +37,17 @@
     "step": {
       "init": {
         "title": "Options",
+        "description": "Local access reads every 15 s inside your network and writes changes directly. Enable Modbus TCP in the controller first (Other > Modbus > SmartHome/GLT, mode write).",
         "data": {
-          "allow_write": "Allow changing controller settings from Home Assistant"
+          "allow_write": "Allow changing controller settings from Home Assistant",
+          "host": "IP address of the controller for local access (Modbus TCP, optional)",
+          "port": "Modbus port"
         }
       }
+    },
+    "error": {
+      "modbus_unreachable": "The controller does not answer on this address and port.",
+      "modbus_refused": "The controller refused the request. Is Modbus TCP set to read or write?"
     }
   },
   "services": {

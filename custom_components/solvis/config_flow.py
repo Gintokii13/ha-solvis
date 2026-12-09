@@ -14,7 +14,16 @@ from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import SolvisAuthError, SolvisMfaRequired, SolvisPortalClient, SolvisPortalError
-from .const import CONF_ALLOW_WRITE, CONF_DEVICE_ID, CONF_DEVICE_LABEL, DOMAIN
+from .const import (
+    CONF_ALLOW_WRITE,
+    CONF_DEVICE_ID,
+    CONF_DEVICE_LABEL,
+    CONF_HOST,
+    CONF_PORT,
+    DEFAULT_PORT,
+    DOMAIN,
+)
+from .modbus import ModbusClient, ModbusError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -120,14 +129,44 @@ class SolvisConfigFlow(ConfigFlow, domain=DOMAIN):
         return SolvisOptionsFlow()
 
 
+async def _check_modbus(host: str, port: int) -> str | None:
+    """Error key if the controller does not answer on Modbus TCP."""
+    client = ModbusClient(host, port)
+    try:
+        await client.read(False, 2)  # number of heating circuits
+    except ModbusError as err:
+        _LOGGER.warning("Modbus check of %s:%s failed: %s", host, port, err)
+        return "modbus_refused" if err.code is not None else "modbus_unreachable"
+    finally:
+        client.close()
+    return None
+
+
 class SolvisOptionsFlow(OptionsFlow):
-    """Options: allow or forbid changing the heating controller."""
+    """Options: writing allowed, optional local connection (Modbus TCP)."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        options = self.config_entry.options
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        current = self.config_entry.options.get(CONF_ALLOW_WRITE, True)
+            host = (user_input.get(CONF_HOST) or "").strip()
+            if host:
+                error = await _check_modbus(host, user_input[CONF_PORT])
+                if error:
+                    errors[CONF_HOST] = error
+            if not errors:
+                return self.async_create_entry(data={**user_input, CONF_HOST: host})
+            options = user_input
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema({vol.Required(CONF_ALLOW_WRITE, default=current): bool}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_ALLOW_WRITE, default=options.get(CONF_ALLOW_WRITE, True)): bool,
+                    vol.Optional(CONF_HOST, description={"suggested_value": options.get(CONF_HOST)}): str,
+                    vol.Required(CONF_PORT, default=options.get(CONF_PORT, DEFAULT_PORT)): vol.All(
+                        vol.Coerce(int), vol.Range(min=1, max=65535)
+                    ),
+                }
+            ),
+            errors=errors,
         )

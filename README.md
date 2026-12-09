@@ -1,7 +1,8 @@
 # Solvis for Home Assistant
 
-Custom integration for Solvis heating systems with a SolvisControl 3 controller,
-based on the SolvisPortal (cloud).
+Custom integration for Solvis heating systems with a SolvisControl 3 controller.
+It reads the SolvisPortal (cloud) and, optionally, the controller itself in the
+local network (Modbus TCP).
 
 ## Features
 
@@ -13,6 +14,10 @@ based on the SolvisPortal (cloud).
 - Control parameters (read-only, diagnostic) and writable end-user parameters
   (e.g. hot water set point, heating circuit operating mode)
 - Button to start hot water reheating
+- Optional local access (Modbus TCP): live values every 15 s, parameters read
+  from the controller, changes written directly, installer settings of the
+  heating circuits (curve, slope, fixed flow temperatures, hot water priority),
+  reheating switch, digital input fault, firmware versions
 - Device events (messages) in plain German text, as shown by the portal
 - Diagnostics download with the raw portal data
 
@@ -40,17 +45,30 @@ is not supported.
 The system schema card (`custom:solvis-schema-card`) is registered as a dashboard
 resource automatically (YAML resource mode: loaded as extra module instead).
 
+## Local access (optional)
+
+1. On the controller enable Modbus TCP: *Other → Modbus → SmartHome/GLT*, mode
+   *write* (installer menu). *Read* is enough for values only.
+2. *Settings → Devices & services → Solvis → Configure*: enter the IP address of
+   the controller (port 502).
+
+Values the controller offers locally then come from the controller every 15 s;
+everything else (counters, messages, heat pump details) still comes from the
+portal. Once running, the local values keep working without internet. The portal
+is still needed when Home Assistant starts.
+
 ## Notes
 
 - The SolvisPortal API is not documented publicly; it may change without notice.
-- Writing is limited to parameters that end users can change in the portal.
-  It can be switched off in the integration options.
+- Through the portal, writing is limited to parameters that end users can change
+  there. Locally, the installer settings of the heating circuits are writable too.
+  Writing can be switched off in the integration options.
 - Data in the portal lags a few minutes behind the controller.
 
 ## Documentation (German)
 
-- [Funktionsweise und Vergleich mit Solvis Control](docs/funktionsweise.md) – how the
-  integration works, what runs locally and what in the cloud
+- [Funktionsweise](docs/funktionsweise.md) – how the integration works, what runs
+  locally and what in the cloud
 - [Werte-Vergleich](docs/werte-vergleich.md) – which values this integration and
   [Solvis Control](https://github.com/LarsK1/hass_solvis_control) provide
 

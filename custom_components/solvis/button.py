@@ -12,6 +12,8 @@ from .api import SolvisPortalError
 from .const import CONF_ALLOW_WRITE
 from .coordinator import SolvisCoordinator
 from .entity import SolvisEntity
+from .local import REG_REHEAT
+from .modbus import ModbusError
 
 
 async def async_setup_entry(
@@ -30,6 +32,7 @@ class SolvisReheatButton(SolvisEntity, ButtonEntity):
 
     _attr_name = "Warmwasser nachheizen"
     _attr_icon = "mdi:water-boiler"
+    _uses_local = True
 
     def __init__(self, coordinator: SolvisCoordinator) -> None:
         super().__init__(coordinator, "reheat")
@@ -37,6 +40,12 @@ class SolvisReheatButton(SolvisEntity, ButtonEntity):
     _attr_extra_state_attributes = {"solvis_key": "reheat"}
 
     async def async_press(self) -> None:
+        if self.coordinator.local_ok:
+            try:
+                await self.coordinator.local.async_write(REG_REHEAT, 1)
+                return
+            except ModbusError:
+                pass  # try the portal
         try:
             await self.coordinator.client.activate_reheating(self.coordinator.device_id)
         except SolvisPortalError as err:

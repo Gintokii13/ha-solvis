@@ -37,10 +37,17 @@
     "step": {
       "init": {
         "title": "Optionen",
+        "description": "Lokal wird alle 15 s im eigenen Netz gelesen und Änderungen gehen direkt an die Steuerung. Dazu Modbus TCP in der Steuerung einschalten (Sonstiges > Modbus > SmartHome/GLT, Modus Schreiben).",
         "data": {
-          "allow_write": "Einstellungen der Heizung aus Home Assistant ändern erlauben"
+          "allow_write": "Einstellungen der Heizung aus Home Assistant ändern erlauben",
+          "host": "IP-Adresse der Steuerung für lokalen Zugriff (Modbus TCP, optional)",
+          "port": "Modbus-Port"
         }
       }
+    },
+    "error": {
+      "modbus_unreachable": "Die Steuerung antwortet unter dieser Adresse und diesem Port nicht.",
+      "modbus_refused": "Die Steuerung lehnt die Anfrage ab. Ist Modbus TCP auf Lesen oder Schreiben gestellt?"
     }
   },
   "services": {

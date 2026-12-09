@@ -8,12 +8,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import SolvisConfigEntry
-from .api import SolvisPortalError
-from .const import CONF_ALLOW_WRITE, DEFAULT_ENABLED_PARAMETERS
+from .const import CONF_ALLOW_WRITE
 from .coordinator import SolvisCoordinator
 from .definitions import Definitions, ParameterValue
 from .entity import SolvisEntity
-from .number import is_writable
+from .number import default_enabled, is_writable
 
 
 async def async_setup_entry(
@@ -25,21 +24,26 @@ async def async_setup_entry(
     if not entry.options.get(CONF_ALLOW_WRITE, True):
         return
     coordinator = entry.runtime_data.coordinator
-    params = coordinator.data.parameters
+    params = coordinator.parameters
     if params is None:
         return
+    local = coordinator.local is not None
     async_add_entities(
         SolvisParameterSelect(coordinator, entry.runtime_data.defs, param)
         for param in params.values.values()
-        if is_writable(param) and param.type.get("class") == "enum"
+        if is_writable(param, local) and param.type.get("class") == "enum"
     )
 
 
 class SolvisParameterSelect(SolvisEntity, SelectEntity):
     """A writable enum parameter."""
 
+    _uses_local = True
+
     def __init__(self, coordinator: SolvisCoordinator, defs: Definitions, param: ParameterValue) -> None:
         super().__init__(coordinator, f"set_{param.id}")
+        self._param = param
+        self._portal_ok = is_writable(param)
         self._id = param.id
         self._attr_name = defs.parameter_label(param.ui.get("label"), param.id)
         self._by_label: dict[str, int] = {}
@@ -54,7 +58,7 @@ class SolvisParameterSelect(SolvisEntity, SelectEntity):
             self._by_label[label] = int(option["value"])
             self._by_type.setdefault(option["type"], label)
         self._attr_options = list(self._by_label)
-        self._attr_entity_registry_enabled_default = param.id in DEFAULT_ENABLED_PARAMETERS
+        self._attr_entity_registry_enabled_default = default_enabled(param)
 
     @property
     def extra_state_attributes(self) -> dict[str, str]:
@@ -62,7 +66,7 @@ class SolvisParameterSelect(SolvisEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        params = self.coordinator.data.parameters
+        params = self.coordinator.parameters
         if params is None or self._id not in params.values:
             return None
         value = params.values[self._id].value
@@ -71,9 +75,4 @@ class SolvisParameterSelect(SolvisEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         if option not in self._by_label:
             raise HomeAssistantError(f"Unbekannte Option {option}")
-        try:
-            await self.coordinator.client.set_parameters(self.coordinator.device_id, [(self._id, self._by_label[option])])
-        except SolvisPortalError as err:
-            raise HomeAssistantError(f"Solvis-Portal hat die Änderung abgelehnt: {err}") from err
-        self.coordinator.request_slow_refresh()
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_set_parameter(self._param, self._by_label[option], self._portal_ok)

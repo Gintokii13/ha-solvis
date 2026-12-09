@@ -13,6 +13,8 @@ class SolvisEntity(CoordinatorEntity[SolvisCoordinator]):
     """Common device info and naming."""
 
     _attr_has_entity_name = True
+    # Entities whose value can come from the local Modbus poll.
+    _uses_local = False
 
     def __init__(self, coordinator: SolvisCoordinator, key: str) -> None:
         super().__init__(coordinator)
@@ -27,3 +29,12 @@ class SolvisEntity(CoordinatorEntity[SolvisCoordinator]):
             sw_version=str(version) if version else None,
             configuration_url="https://www.solvisportal.de",
         )
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self._uses_local and self.coordinator.local:
+            self.async_on_remove(self.coordinator.local.async_add_listener(self._handle_coordinator_update))
+
+    @property
+    def available(self) -> bool:
+        return super().available or (self._uses_local and self.coordinator.local_ok)

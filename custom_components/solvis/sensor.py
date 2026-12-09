@@ -30,6 +30,7 @@ from .const import WRITABLE_USER_LEVELS
 from .coordinator import SolvisCoordinator
 from .definitions import EVENT_ACTIVATED, Channel, Definitions, ParameterValue
 from .entity import SolvisEntity
+from .local import REG_MESSAGES, REG_VERSION_NBG, REG_VERSION_SC, format_version
 
 _UNIT_MAP: dict[str, tuple[str | None, SensorDeviceClass | None]] = {
     "°C": (UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE),
@@ -88,8 +89,8 @@ async def async_setup_entry(
         entities.append(SolvisIoSensor(coordinator, key, channel, value))
     for key, (channel, _value) in data.counters.items():
         entities.append(SolvisCounterSensor(coordinator, key, channel))
-    if data.parameters:
-        for param in data.parameters.values.values():
+    if coordinator.parameters:
+        for param in coordinator.parameters.values.values():
             if not param.ui.get("label") or param.ui.get("show") is False:
                 continue
             entities.append(SolvisParameterSensor(coordinator, defs, param))
@@ -98,11 +99,19 @@ async def async_setup_entry(
             entities.append(SolvisSignalSensor(coordinator, name))
     entities.append(SolvisEventSensor(coordinator))
     entities.append(SolvisLastDataSensor(coordinator))
+    if coordinator.local:
+        entities += [
+            SolvisLocalSensor(coordinator, "firmware_sc", "Firmware SC", REG_VERSION_SC, format_version),
+            SolvisLocalSensor(coordinator, "firmware_nbg", "Firmware NBG", REG_VERSION_NBG, format_version),
+            SolvisLocalSensor(coordinator, "messages", "Anzahl Meldungen", REG_MESSAGES, int),
+        ]
     async_add_entities(entities)
 
 
 class SolvisIoSensor(SolvisEntity, SensorEntity):
-    """A logging value (minute resolution)."""
+    """A logging value: local register if configured, else the portal row (minute resolution)."""
+
+    _uses_local = True
 
     def __init__(self, coordinator: SolvisCoordinator, key: str, channel: Channel, value: Any) -> None:
         super().__init__(coordinator, f"io_{key}")
@@ -121,7 +130,7 @@ class SolvisIoSensor(SolvisEntity, SensorEntity):
         self._attr_entity_registry_enabled_default = key in CARD_KEYS or not unused
 
     def _current(self) -> tuple[Channel, Any] | None:
-        return self.coordinator.data.io_values.get(self._key)
+        return self.coordinator.io_item(self._key)
 
     @property
     def native_value(self) -> Any:
@@ -180,6 +189,7 @@ class SolvisParameterSensor(SolvisEntity, SensorEntity):
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
+    _uses_local = True
 
     def __init__(self, coordinator: SolvisCoordinator, defs: Definitions, param: ParameterValue) -> None:
         super().__init__(coordinator, f"param_{param.id}")
@@ -195,7 +205,7 @@ class SolvisParameterSensor(SolvisEntity, SensorEntity):
 
     @property
     def native_value(self) -> Any:
-        params = self.coordinator.data.parameters
+        params = self.coordinator.parameters
         if params is None or self._id not in params.values:
             return None
         param = params.values[self._id]
@@ -205,7 +215,7 @@ class SolvisParameterSensor(SolvisEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        params = self.coordinator.data.parameters
+        params = self.coordinator.parameters
         if params is None or self._id not in params.values:
             return None
         param = params.values[self._id]
@@ -309,3 +319,26 @@ class SolvisLastDataSensor(SolvisEntity, SensorEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         super()._handle_coordinator_update()
+
+
+class SolvisLocalSensor(SolvisEntity, SensorEntity):
+    """A register only available locally."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _uses_local = True
+
+    def __init__(self, coordinator: SolvisCoordinator, key: str, name: str, register: int, convert: Any) -> None:
+        super().__init__(coordinator, f"local_{key}")
+        self._attr_name = name
+        self._register = register
+        self._convert = convert
+        self._attr_extra_state_attributes = {"solvis_key": f"local_{key}", "register": register}
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.local_ok
+
+    @property
+    def native_value(self) -> Any:
+        raw = self.coordinator.local.data.inputs.get(self._register) if self.coordinator.local_ok else None
+        return None if raw is None else self._convert(raw)

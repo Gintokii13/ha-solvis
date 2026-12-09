@@ -23,9 +23,11 @@ from homeassistant.loader import async_get_integration
 import voluptuous as vol
 
 from .api import SolvisAuthError, SolvisPortalClient, SolvisPortalError
-from .const import CONF_DEVICE_ID, DOMAIN, PLATFORMS
+from .const import CONF_DEVICE_ID, CONF_HOST, CONF_PORT, DEFAULT_PORT, DOMAIN, PLATFORMS
 from .coordinator import SolvisCoordinator
 from .definitions import Definitions
+from .local import SolvisLocalCoordinator
+from .modbus import ModbusClient
 
 
 @dataclass
@@ -123,7 +125,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolvisConfigEntry) -> bo
 
     defs = await hass.async_add_executor_job(Definitions.load)
     coordinator = SolvisCoordinator(hass, entry, client, entry.data[CONF_DEVICE_ID], defs)
+    # shortcut: the portal is still needed at start-up (it defines the logging
+    # sensors); once running, local values keep working without internet.
     await coordinator.async_config_entry_first_refresh()
+    if host := entry.options.get(CONF_HOST):
+        local = SolvisLocalCoordinator(
+            hass, entry, ModbusClient(host, entry.options.get(CONF_PORT, DEFAULT_PORT)), defs
+        )
+        await local.async_refresh()  # an unreachable controller must not block the portal part
+        coordinator.local = local
 
     entry.runtime_data = SolvisRuntimeData(client=client, coordinator=coordinator, defs=defs)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

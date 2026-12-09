@@ -10,6 +10,9 @@ DOMAIN: Final = "solvis"
 CONF_DEVICE_ID: Final = "device_id"
 CONF_DEVICE_LABEL: Final = "device_label"
 CONF_ALLOW_WRITE: Final = "allow_write"
+CONF_HOST: Final = "host"
+CONF_PORT: Final = "port"
+DEFAULT_PORT: Final = 502
 
 # Public configuration of the SolvisPortal web client.
 PORTAL_BASE_URL: Final = "https://solvisportal.de"
@@ -21,6 +24,7 @@ SIGNING_SERVICE: Final = "execute-api"
 
 FAST_INTERVAL: Final = timedelta(minutes=2)
 SLOW_INTERVAL: Final = timedelta(minutes=30)
+LOCAL_INTERVAL: Final = timedelta(seconds=15)
 
 # How far back to look for the most recent logging row / counter row.
 IO_LOOKBACK_SECONDS: Final = 30 * 60
@@ -41,4 +45,12 @@ DEFAULT_ENABLED_PARAMETERS: Final = frozenset(
     }
 )
 
-PLATFORMS: Final = ["binary_sensor", "button", "number", "select", "sensor"]
+# Heating circuit 1 settings (writable over Modbus) that are enabled by default.
+DEFAULT_ENABLED_PREFIXES: Final = (
+    "hkr1_ww_vorrang",
+    "hkr1_fix_",
+    "hkr1_kurve_",
+    "hkr1_steilheit",
+)
+
+PLATFORMS: Final = ["binary_sensor", "button", "number", "select", "sensor", "switch"]

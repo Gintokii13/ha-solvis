@@ -16,8 +16,12 @@ TO_REDACT = {CONF_EMAIL, CONF_PASSWORD, CONF_DEVICE_ID, "deviceId", "email"}
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SolvisConfigEntry) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    data = entry.runtime_data.coordinator.data
+    coordinator = entry.runtime_data.coordinator
+    data = coordinator.data
+    local = coordinator.local.data if coordinator.local_ok else None
     return {
+        "options": dict(entry.options),
+        "local": {"inputs": local.inputs, "params": local.params} if local else None,
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
         "version": str(data.version) if data.version else None,
         "io_row": data.io_raw,

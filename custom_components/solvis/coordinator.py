@@ -10,7 +10,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -27,10 +27,13 @@ from .definitions import (
     Channel,
     Definitions,
     ParameterModel,
+    ParameterValue,
     Version,
     counter_channels,
     logging_columns,
 )
+from .local import SolvisLocalCoordinator, io_value
+from .modbus import ModbusError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +82,54 @@ class SolvisCoordinator(DataUpdateCoordinator[SolvisData]):
         self.defs = defs
         self._slow_due = 0.0
         self.data = SolvisData()
+        self.local: SolvisLocalCoordinator | None = None
+
+    @property
+    def local_ok(self) -> bool:
+        """Local Modbus data is configured and current."""
+        return bool(self.local and self.local.last_update_success and self.local.data)
+
+    @property
+    def parameters(self) -> ParameterModel | None:
+        """Parameters, read locally when possible."""
+        if self.local_ok and self.local.data.model and self.local.data.model.values:
+            return self.local.data.model
+        return self.data.parameters if self.data else None
+
+    def io_item(self, key: str) -> tuple[Channel, Any] | None:
+        """A logging value; the local register wins over the minute-old portal row."""
+        item = self.data.io_values.get(key) if self.data else None
+        if item is not None and self.local_ok:
+            value = io_value(item[0], self.local.data.inputs)
+            if value is not None:
+                return item[0], value
+        return item
+
+    async def async_set_parameter(self, param: ParameterValue, raw: int, portal_ok: bool) -> None:
+        """Write a parameter locally; fall back to the portal where it allows the change."""
+        if self.local_ok:
+            mapping = param.type.get("mapping") or {}
+            local_raw = raw
+            if mapping.get("type") == "masked":
+                # The register carries more settings; keep the bits outside the mask.
+                current = self.local.data.params.get(param.group * 256 + param.index, 0)
+                mask = int(mapping["mask"])
+                local_raw = (current & ~mask) | (raw & mask)
+            try:
+                await self.local.async_write(param.group * 256 + param.index, local_raw)
+                return
+            except ModbusError as err:
+                if not portal_ok:
+                    raise HomeAssistantError(f"Solvis hat die Änderung abgelehnt: {err}") from err
+                _LOGGER.debug("Local write of %s failed (%s), using the portal", param.id, err)
+        if not portal_ok:
+            raise HomeAssistantError("Dieser Wert lässt sich nur lokal (Modbus) ändern")
+        try:
+            await self.client.set_parameters(self.device_id, [(param.id, raw)])
+        except SolvisPortalError as err:
+            raise HomeAssistantError(f"Solvis-Portal hat die Änderung abgelehnt: {err}") from err
+        self.request_slow_refresh()
+        await self.async_request_refresh()
 
     def request_slow_refresh(self) -> None:
         """Fetch parameters/time programs on the next update."""
