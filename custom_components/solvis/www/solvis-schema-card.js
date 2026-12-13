@@ -197,7 +197,7 @@ class SolvisSchemaCard extends HTMLElement {
   ${this._dot(182, 236, "flowTempHS", 182, 226, "middle")}
   ${this._dot(182, 274, "returnTempHS", 182, 292, "middle")}
   <text x="40" y="206" class="head">WÄRMEPUMPE</text>
-  <text x="40" y="312" class="sub">${hpRunning ? `${fmt(hpPower)} kW · ${fmt(hz, 0)} Hz` : status ?? ""}</text>
+  <text x="40" y="312" class="sub">${hpRunning ? `${fmt(hpPower)} kW Wärme · ${fmt(hz, 0)} Hz` : status ?? ""}</text>
 
   <!-- storage tank -->
   <g class="hit" data-key="storageTankTop">
@@ -247,9 +247,9 @@ class SolvisSchemaCard extends HTMLElement {
     </g>` : ""}
 </svg>`;
 
-    const kpi = (label, value, unit, key) => `
+    const kpi = (label, value, unit, key, note = "") => `
       <div class="kpi hit" data-key="${key}"><div class="lbl">${label}</div>
-      <div class="num">${value}<span>${unit}</span></div></div>`;
+      <div class="num">${value}<span>${unit}</span></div>${note ? `<div class="note">${note}</div>` : ""}</div>`;
 
     this.innerHTML = `
 <ha-card>
@@ -273,6 +273,7 @@ class SolvisSchemaCard extends HTMLElement {
   .solvis .kpi { background: ${C.paper}; border-radius: 14px; padding: 10px 12px; }
   .solvis .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: ${C.ink2}; text-transform: uppercase; }
   .solvis .num { font-size: 28px; font-weight: 800; font-stretch: 62%; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .solvis .note { font-size: 12px; color: ${C.mute}; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .solvis .num span { font-size: 12px; font-weight: 500; color: ${C.mute}; margin-left: 3px; font-stretch: 100%; }
   .solvis .flow { animation: solvis-flow ${FLOW_MS}ms linear infinite; }
   .solvis .spin { transform-box: view-box; transform-origin: 112px 255px; animation: solvis-spin 2000ms linear infinite; }
@@ -289,7 +290,7 @@ class SolvisSchemaCard extends HTMLElement {
   </div>
   ${svg}
   <div class="kpis">
-    ${kpi("Wärme", fmt(hpPower), "kW", "hpPower")}
+    ${kpi("Heizleistung", fmt(hpPower), "kW", "hpPower", hpRunning && hpElec ? `aus ${fmt(hpElec)} kW Strom` : "")}
     ${kpi("COP", hpRunning ? fmt(cop) : "–", copToday ? `heute ${fmt(copToday)}` : "", "hpElectricalInputPower")}
     ${kpi("Strom", fmt(elecToday), "kWh heute", "sum_electricalEnergyHeatPump")}
     ${kpi("Heizpatrone", fmt(heaterToday), "kWh heute", "sum_heatEnergyElectricalHeatingElement")}
