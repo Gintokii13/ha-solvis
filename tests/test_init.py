@@ -69,6 +69,10 @@ async def test_setup_and_write(hass: HomeAssistant) -> None:
         outdoor = [k for k in ents if k.startswith(f"{DEVICE}_io_") and "utdoor" in k]
         assert outdoor, sorted(ents)
         assert hass.states.get(ents[outdoor[0]]).state == "-0.7"
+        # Analog output next to the relay of the same pump gets its own name.
+        names = {e.unique_id: e.original_name for e in er.async_entries_for_config_entry(reg, entry.entry_id)}
+        assert names[f"{DEVICE}_io_loadPumpHeatPump_47"].endswith(" Drehzahl")
+        assert not names[f"{DEVICE}_io_loadPumpHeatPump"].endswith(" Drehzahl")
         stage = hass.states.get(ents[f"{DEVICE}_running_heatingElementStage"])
         assert stage.state == "on"
 

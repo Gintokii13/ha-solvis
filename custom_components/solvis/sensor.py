@@ -85,8 +85,12 @@ async def async_setup_entry(
     data = coordinator.data
     entities: list[SensorEntity] = []
 
+    relay_names = {c.name for c, _v in data.io_values.values() if not 44 <= c.id <= 48}
     for key, (channel, value) in data.io_values.items():
-        entities.append(SolvisIoSensor(coordinator, key, channel, value))
+        sensor = SolvisIoSensor(coordinator, key, channel, value)
+        if 44 <= channel.id <= 48 and channel.name in relay_names:
+            sensor._attr_name = f"{channel.name} Drehzahl"  # analog output O1-O5 next to its relay
+        entities.append(sensor)
     for key, (channel, _value) in data.counters.items():
         entities.append(SolvisCounterSensor(coordinator, key, channel))
     if coordinator.parameters:
