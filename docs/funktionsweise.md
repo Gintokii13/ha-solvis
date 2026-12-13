@@ -73,6 +73,8 @@ unter *Solvis → Konfigurieren* die IP-Adresse der Steuerung eintragen.
   (Heizkurve, Steilheit, feste Vorlauftemperaturen, Warmwasser-Vorrang u. a.),
   Schalter „Warmwasser Nachheizung“, „Störung Digitaleingang“, Anzahl Meldungen,
   Firmware SC und NBG.
+- **Registerliste:** Welche Register der offiziellen Solvis-Liste genutzt werden
+  und welche bewusst nicht, steht in [modbus-register.md](modbus-register.md).
 - **Ohne Internet:** Laufende lokale Werte und Schalter arbeiten weiter. Beim
   Start von Home Assistant wird das Portal noch gebraucht, weil es die
   Logging-Sensoren festlegt.

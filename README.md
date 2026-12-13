@@ -71,6 +71,8 @@ is still needed when Home Assistant starts.
   locally and what in the cloud
 - [Werte-Vergleich](docs/werte-vergleich.md) – which values this integration and
   [Solvis Control](https://github.com/LarsK1/hass_solvis_control) provide
+- [Modbus-Register](docs/modbus-register.md) – which registers of the official
+  Solvis list are used, and why some stay with the portal
 - [Einrichtung](docs/einrichtung.md) – Cloud und Modbus, mehrere Anlagen, Betrieb
   für Installateure
 - [Umstieg von Solvis Control](docs/umstieg-von-solvis-control.md) – which entity
