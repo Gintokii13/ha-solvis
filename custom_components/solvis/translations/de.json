@@ -43,6 +43,20 @@
           "host": "IP-Adresse der Steuerung für lokalen Zugriff (Modbus TCP, optional)",
           "port": "Modbus-Port"
         }
+      },
+      "inputs": {
+        "title": "Werte an die Steuerung",
+        "description": "Optional, für Steuerungs-Firmware, die das unterstützt (neuer als 3.24). Die Werte gehen alle 15 s an die Steuerung, wenn Änderungen erlaubt sind. Für Raumfühler muss der Schreibzugriff in der Steuerung freigegeben sein. Energiemanager-Werte in W, alle positiv.",
+        "data": {
+          "room_1": "Raumtemperatur Heizkreis 1",
+          "room_2": "Raumtemperatur Heizkreis 2",
+          "room_3": "Raumtemperatur Heizkreis 3",
+          "em_power_to_use": "Überschuss, nutzbar zum Heizen",
+          "em_power_from_pv": "PV-Leistung",
+          "em_power_to_house": "Hausverbrauch",
+          "em_power_to_net": "Netzeinspeisung",
+          "em_power_from_grid": "Netzbezug"
+        }
       }
     },
     "error": {

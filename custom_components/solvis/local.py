@@ -16,7 +16,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import DOMAIN, LOCAL_INTERVAL
+from .const import CONF_ALLOW_WRITE, DOMAIN, LOCAL_INTERVAL
 from .definitions import Channel, Definitions, ParameterModel, Version
 from .modbus import ModbusClient, ModbusError
 
@@ -27,8 +27,26 @@ REG_VERSION_NBG = 32771
 REG_DIGIN_ERROR = 33045
 REG_MESSAGES = 33792
 REG_REHEAT = 2322  # write 1 to start domestic hot water reheating
+REG_HC = 34316  # heating circuit flow, return, spread, volume flow, power (newer firmware)
+REG_EM_STATUS = 34570  # energy manager connection status (newer firmware)
 
-INPUT_BLOCKS = ((32770, 2), (33024, 18), (33045, 1), (33280, 20), (33536, 18), (33792, 1))
+INPUT_BLOCKS = (
+    (32770, 2), (33024, 18), (33045, 1), (33280, 20), (33536, 18), (33792, 1), (REG_HC, 5), (REG_EM_STATUS, 1)
+)
+
+# Values Home Assistant hands to the controller (newer firmware): option key ->
+# (register, kind). "temp" is one register in 0.1 °C, "power" two registers
+# (high word first) in W.
+INPUTS_TO_CONTROLLER: dict[str, tuple[int, str]] = {
+    "room_1": (34304, "temp"),
+    "room_2": (34305, "temp"),
+    "room_3": (34306, "temp"),
+    "em_power_to_use": (34560, "power"),
+    "em_power_from_pv": (34562, "power"),
+    "em_power_to_house": (34564, "power"),
+    "em_power_to_net": (34566, "power"),
+    "em_power_from_grid": (34568, "power"),
+}
 
 # Portal logging channel id -> (input register, factor). Factor None means the
 # register holds the raw value the portal logs, scaled by the channel itself.
@@ -59,6 +77,14 @@ def runs(addresses: list[int], limit: int = 100) -> list[tuple[int, int]]:
         else:
             result.append((address, 1))
     return result
+
+
+def input_words(kind: str, value: float, unit: str | None) -> list[int]:
+    """Register words for a value handed to the controller."""
+    if kind == "temp":
+        return [round(value * 10)]
+    watts = max(0, round(value * 1000 if unit == "kW" else value))
+    return [watts >> 16, watts & 0xFFFF]
 
 
 def io_value(channel: Channel, inputs: dict[int, int]) -> Any:
@@ -97,6 +123,7 @@ class SolvisLocalCoordinator(DataUpdateCoordinator[LocalData]):
         self.client = client
         self.defs = defs
         self._runs: list[tuple[int, int]] | None = None
+        self._refused: set[str] = set()
 
     async def _probe(self) -> list[tuple[int, int]]:
         """Find the parameter registers this firmware answers (once, about 2 s)."""
@@ -116,6 +143,7 @@ class SolvisLocalCoordinator(DataUpdateCoordinator[LocalData]):
         try:
             if self._runs is None:
                 self._runs = await self._probe()
+            await self._write_inputs()
             for start, count in INPUT_BLOCKS:
                 try:
                     values = await self.client.read(True, start, count)
@@ -132,6 +160,33 @@ class SolvisLocalCoordinator(DataUpdateCoordinator[LocalData]):
         data.model = ParameterModel(self.defs, Version.parse(data.version))
         data.model.update([{"group": a >> 8, "index": a & 0xFF, "value": v} for a, v in data.params.items()])
         return data
+
+    async def _write_inputs(self) -> None:
+        """Hand the configured Home Assistant values to the controller."""
+        options = self.config_entry.options
+        if not options.get(CONF_ALLOW_WRITE, True):
+            return
+        for key, (address, kind) in INPUTS_TO_CONTROLLER.items():
+            entity_id = options.get(key)
+            state = self.hass.states.get(entity_id) if entity_id and key not in self._refused else None
+            try:
+                value = float(state.state) if state else None
+            except ValueError:
+                value = None  # unknown / unavailable
+            if value is None:
+                continue
+            words = input_words(kind, value, state.attributes.get("unit_of_measurement"))
+            try:
+                # shortcut: two single writes (FC 6) for 32-bit values, as only FC 6 is
+                # confirmed on the SC-3; use FC 16 if a torn value ever shows up.
+                for offset, word in enumerate(words):
+                    await self.client.write(address + offset, word)
+            except ModbusError as err:
+                if err.code is None:
+                    raise
+                self._refused.add(key)
+                _LOGGER.warning("Controller refused %s (register %s): %s. Firmware or Modbus write access?",
+                                key, address, err)
 
     async def async_write(self, address: int, raw: int) -> None:
         """Write a holding register and read back at once."""

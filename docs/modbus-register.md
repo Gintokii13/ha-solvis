@@ -19,6 +19,20 @@ bleibt er beim Portal.
 | 33045 | Störung Digitaleingang (nicht in der offiziellen Liste) | lokal |
 | 2322 | Warmwasser nachheizen (nicht in der offiziellen Liste) | lokal, sonst Portal |
 
+## Bei neuerer Firmware
+
+Diese Register beantwortet Firmware 3.24 noch nicht („ungültige Adresse“). Die
+Integration nutzt sie, sobald die Steuerung sie anbietet.
+
+| Register | Inhalt | In der Integration |
+|---|---|---|
+| 34304–34306 | Raumfühler Heizkreis 1–3 | Temperatursensor aus Home Assistant, in den Optionen wählbar; Schreibzugriff muss in der Steuerung freigegeben sein |
+| 34316–34320 | Vorlauf, Rücklauf, Spreizung, Volumenstrom, Leistung des Heizkreises | Sensoren, wenn die Steuerung beim Start antwortet |
+| 34560–34569 | Energiemanager: Überschuss, PV-Leistung, Hausverbrauch, Einspeisung, Netzbezug (je 32 Bit, W) | Leistungssensoren aus Home Assistant, in den Optionen wählbar; negative Werte werden als 0 gesendet |
+| 34570 | Verbindungsstatus Energiemanager | Diagnose-Sensor, wenn die Steuerung beim Start antwortet |
+
+Gesendet wird alle 15 s, solange Änderungen in den Optionen erlaubt sind.
+
 ## Bewusst beim Portal
 
 | Register | Inhalt | Warum Portal |
@@ -36,12 +50,4 @@ bleibt er beim Portal.
 | 32768–32769 | Systemzeit | kein Nutzen im Alltag |
 | 33042–33044 | Analogeingänge Ain1–Ain3 | in üblichen Anlagen nicht belegt |
 | 33557–33558 | Alsonic-Durchfluss und -Temperatur | nur mit Frischwasserstation mit Alsonic-Geber |
-| 34304–34306 | Raumfühler Heizkreis 1–3 schreiben | ab Firmware 3.24 nicht verfügbar (ungültige Adresse) |
-| 34307–34320 | Anforderung und Kennwerte Heizkreis | Anforderung kommt aus dem Portal; Kennwerte ab Firmware 3.24 nicht verfügbar |
-| 34560–34570 | Energiemanager (PV-Überschuss, Netzbezug, Einspeisung) | ab Firmware 3.24 nicht verfügbar |
-
-Firmware 3.24 meldet für die Register ab 34304 und für die Wochenpläne außer dem
-ersten Heizkreis „ungültige Adresse“. Mit neuerer Firmware können sie verfügbar
-sein. Besonders interessant wären dann die Energiemanager-Register: Darüber könnte
-Home Assistant der PV2Heat-Station den PV-Überschuss melden, statt dass sie ihn mit
-einem eigenen Leistungsmesser bestimmt.
+| 34307–34309 | Anforderungstemperatur Heizkreis 1–3 | kommt aus dem Portal |

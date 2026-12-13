@@ -43,6 +43,20 @@
           "host": "IP address of the controller for local access (Modbus TCP, optional)",
           "port": "Modbus port"
         }
+      },
+      "inputs": {
+        "title": "Values for the controller",
+        "description": "Optional, for controller firmware that supports it (newer than 3.24). The values are sent every 15 s when changing settings is allowed. Room sensors need write access enabled in the controller. Energy manager values in W, all positive.",
+        "data": {
+          "room_1": "Room temperature heating circuit 1",
+          "room_2": "Room temperature heating circuit 2",
+          "room_3": "Room temperature heating circuit 3",
+          "em_power_to_use": "Surplus power usable for heating",
+          "em_power_from_pv": "PV power",
+          "em_power_to_house": "House consumption",
+          "em_power_to_net": "Grid feed-in",
+          "em_power_from_grid": "Grid import"
+        }
       }
     },
     "error": {

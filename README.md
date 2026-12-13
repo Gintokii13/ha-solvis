@@ -57,6 +57,13 @@ everything else (counters, messages, heat pump details) still comes from the
 portal. Once running, the local values keep working without internet. The portal
 is still needed when Home Assistant starts.
 
+Newer controller firmware (after 3.24) offers more registers. The integration uses
+them when the controller answers: heating circuit flow, return, spread, volume flow
+and power as sensors, and, in a second options step, Home Assistant sensors whose
+values are sent to the controller every 15 s: room temperature per heating circuit
+and the energy manager values (PV surplus, PV power, house consumption, feed-in,
+grid import). Older firmware simply ignores them.
+
 ## Notes
 
 - The SolvisPortal API is not documented publicly; it may change without notice.

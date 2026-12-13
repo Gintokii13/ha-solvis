@@ -30,7 +30,7 @@ from .const import WRITABLE_USER_LEVELS
 from .coordinator import SolvisCoordinator
 from .definitions import EVENT_ACTIVATED, Channel, Definitions, ParameterValue
 from .entity import SolvisEntity
-from .local import REG_MESSAGES, REG_VERSION_NBG, REG_VERSION_SC, format_version
+from .local import REG_EM_STATUS, REG_HC, REG_MESSAGES, REG_VERSION_NBG, REG_VERSION_SC, format_version
 
 _UNIT_MAP: dict[str, tuple[str | None, SensorDeviceClass | None]] = {
     "°C": (UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE),
@@ -105,6 +105,15 @@ async def async_setup_entry(
             SolvisLocalSensor(coordinator, "firmware_nbg", "Firmware NBG", REG_VERSION_NBG, format_version),
             SolvisLocalSensor(coordinator, "messages", "Anzahl Meldungen", REG_MESSAGES, int),
         ]
+        # Newer firmware only; created when the controller answered them at start-up.
+        inputs = coordinator.local.data.inputs if coordinator.local_ok else {}
+        for offset, (key, name, unit) in enumerate(_HC_VALUES):
+            if REG_HC + offset in inputs:
+                entities.append(SolvisLocalSensor(coordinator, key, name, REG_HC + offset, _tenth, unit))
+        if REG_EM_STATUS in inputs:
+            entities.append(
+                SolvisLocalSensor(coordinator, "em_status", "Energiemanager Verbindung", REG_EM_STATUS, int)
+            )
     async_add_entities(entities)
 
 
@@ -323,15 +332,34 @@ class SolvisLastDataSensor(SolvisEntity, SensorEntity):
         super()._handle_coordinator_update()
 
 
+_HC_VALUES = (
+    ("hc_flow", "Heizkreis Vorlauf", "°C"),
+    ("hc_return", "Heizkreis Rücklauf", "°C"),
+    ("hc_spread", "Heizkreis Spreizung", "K"),
+    ("hc_volume_flow", "Heizkreis Volumenstrom", "l/min"),
+    ("hc_power", "Heizkreis Leistung", "kW"),
+)
+
+
+def _tenth(raw: int) -> float:
+    return round(raw * 0.1, 1)
+
+
 class SolvisLocalSensor(SolvisEntity, SensorEntity):
-    """A register only available locally."""
+    """A register only available locally; diagnostic unless it has a unit."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _uses_local = True
 
-    def __init__(self, coordinator: SolvisCoordinator, key: str, name: str, register: int, convert: Any) -> None:
+    def __init__(
+        self, coordinator: SolvisCoordinator, key: str, name: str, register: int, convert: Any, unit: str | None = None
+    ) -> None:
         super().__init__(coordinator, f"local_{key}")
         self._attr_name = name
+        if unit:
+            self._attr_entity_category = None
+            self._attr_native_unit_of_measurement, self._attr_device_class = _UNIT_MAP[unit]
+            self._attr_state_class = SensorStateClass.MEASUREMENT
         self._register = register
         self._convert = convert
         self._attr_extra_state_attributes = {"solvis_key": f"local_{key}", "register": register}

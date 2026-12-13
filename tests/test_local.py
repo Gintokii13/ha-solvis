@@ -9,7 +9,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.solvis.const import CONF_DEVICE_ID, CONF_DEVICE_LABEL, CONF_HOST, DOMAIN
 from custom_components.solvis.definitions import Channel
-from custom_components.solvis.local import format_version, io_value, runs
+from custom_components.solvis.local import format_version, input_words, io_value, runs
 from custom_components.solvis.modbus import ModbusError
 
 from .test_init import DEVICE, NOW, _io_row, _sums_row
@@ -29,6 +29,9 @@ def test_helpers() -> None:
     pv = Channel(232, "pv2HeatPower", "PV-Pakt", "W", None, 0, "pv2Heat")
     assert io_value(pv, {33548: 12}) == 1200
     assert io_value(temp, {}) is None
+    assert input_words("temp", -1.25, "°C") == [-12]
+    assert input_words("power", 70.5, "kW") == [1, 4964]  # 70500 W
+    assert input_words("power", -300, "W") == [0, 0]
 
 
 class FakeModbus:
@@ -37,6 +40,7 @@ class FakeModbus:
     def __init__(self, *_args) -> None:
         self.holding = {0: 5, 2: 1, 2305: 43, 2322: 0, 2817: 1, 2818: 0x0102, 2826: 100}
         self.inputs = {32770: 32415, 32771: 30100, 33033: 95, 33045: 0, 33792: 2}
+        self.inputs.update({34316: 352, 34317: 301, 34318: 51, 34319: 120, 34320: 36})  # newer firmware
         self.writes: list[tuple[int, int]] = []
         self.refuse: set[int] = set()
 
@@ -64,10 +68,20 @@ async def test_local_values_and_writes(hass: HomeAssistant) -> None:
         domain=DOMAIN,
         unique_id=DEVICE,
         data={"email": "a@b.c", "password": "x", CONF_DEVICE_ID: DEVICE, CONF_DEVICE_LABEL: "Test"},
-        options={CONF_HOST: "192.0.2.1", "port": 502},
+        options={
+            CONF_HOST: "192.0.2.1",
+            "port": 502,
+            "room_1": "sensor.room",
+            "room_2": "sensor.room_2",
+            "em_power_to_use": "sensor.surplus",
+        },
     )
     entry.add_to_hass(hass)
+    hass.states.async_set("sensor.room", "21.4", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.room_2", "20.0", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.surplus", "1.5", {"unit_of_measurement": "kW"})
     fake = FakeModbus()
+    fake.refuse.add(34305)  # firmware without this register
     client = "custom_components.solvis.SolvisPortalClient"
     with (
         patch("custom_components.solvis.ModbusClient", lambda *a: fake),
@@ -96,24 +110,34 @@ async def test_local_values_and_writes(hass: HomeAssistant) -> None:
         assert hass.states.get(ents[f"{DEVICE}_local_messages"]).state == "2"
         assert hass.states.get(ents[f"{DEVICE}_local_digin_error"]).state == "off"
 
+        # Newer firmware: heating circuit values read, Home Assistant values handed over.
+        assert hass.states.get(ents[f"{DEVICE}_local_hc_flow"]).state == "35.2"
+        assert hass.states.get(ents[f"{DEVICE}_local_hc_power"]).state == "3.6"
+        assert f"{DEVICE}_local_em_status" not in ents
+        assert (34304, 214) in fake.writes
+        assert (34560, 0) in fake.writes and (34561, 1500) in fake.writes
+        sent = len([w for w in fake.writes if w[0] == 34304])
+        await entry.runtime_data.coordinator.local.async_refresh()
+        assert len([w for w in fake.writes if w[0] == 34304]) == sent + 1  # sent every poll
+
         # Parameters come from the controller (43, the portal says 40).
         dhw = ents[f"{DEVICE}_set_dhwSetValue"]
         assert hass.states.get(dhw).state == "43.0"
         await hass.services.async_call("number", "set_value", {"entity_id": dhw, "value": 45}, blocking=True)
-        assert fake.writes[-1] == (2305, 45)
+        assert (2305, 45) in fake.writes
         set_params.assert_not_awaited()
 
         # Installer setting with factor, only offered locally.
         slope = ents[f"{DEVICE}_set_hkr1_steilheit"]
         assert hass.states.get(slope).state == "1.0"
         await hass.services.async_call("number", "set_value", {"entity_id": slope, "value": 1.2}, blocking=True)
-        assert fake.writes[-1] == (2826, 120)
+        assert (2826, 120) in fake.writes
 
         # Masked enum: bits outside the mask stay untouched.
         mode = ents[f"{DEVICE}_set_hc1Mode"]
         assert hass.states.get(mode).state == "Auto"
         await hass.services.async_call("select", "select_option", {"entity_id": mode, "option": "Eco"}, blocking=True)
-        assert fake.writes[-1] == (2818, 0x0106)
+        assert (2818, 0x0106) in fake.writes
 
         # Refused locally -> portal, where the portal allows the change.
         fake.refuse.add(2305)
@@ -123,7 +147,23 @@ async def test_local_values_and_writes(hass: HomeAssistant) -> None:
         switch = ents[f"{DEVICE}_local_reheat"]
         assert hass.states.get(switch).state == "off"
         await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
-        assert fake.writes[-1] == (2322, 1)
+        assert (2322, 1) in fake.writes
         assert hass.states.get(switch).state == "on"
         await hass.services.async_call("button", "press", {"entity_id": ents[f"{DEVICE}_reheat"]}, blocking=True)
         portal_reheat.assert_not_awaited()
+
+
+async def test_options_inputs_step(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DEVICE, data={CONF_DEVICE_ID: DEVICE}, options={"room_1": "sensor.a"}
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.solvis.config_flow._check_modbus", AsyncMock(return_value=None)):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"allow_write": True, CONF_HOST: "192.0.2.1", "port": 502}
+        )
+        assert result["step_id"] == "inputs"
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"em_power_to_use": "sensor.b"})
+    # Fields left empty are removed, so a cleared sensor stops being sent.
+    assert entry.options == {"allow_write": True, CONF_HOST: "192.0.2.1", "port": 502, "em_power_to_use": "sensor.b"}

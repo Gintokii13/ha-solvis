@@ -11,6 +11,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import SolvisAuthError, SolvisMfaRequired, SolvisPortalClient, SolvisPortalError
@@ -23,6 +24,7 @@ from .const import (
     DEFAULT_PORT,
     DOMAIN,
 )
+from .local import INPUTS_TO_CONTROLLER
 from .modbus import ModbusClient, ModbusError
 
 _LOGGER = logging.getLogger(__name__)
@@ -143,7 +145,10 @@ async def _check_modbus(host: str, port: int) -> str | None:
 
 
 class SolvisOptionsFlow(OptionsFlow):
-    """Options: writing allowed, optional local connection (Modbus TCP)."""
+    """Options: writing allowed, optional local connection (Modbus TCP), values for the controller."""
+
+    def __init__(self) -> None:
+        self._base: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -155,7 +160,10 @@ class SolvisOptionsFlow(OptionsFlow):
                 if error:
                     errors[CONF_HOST] = error
             if not errors:
-                return self.async_create_entry(data={**user_input, CONF_HOST: host})
+                self._base = {**user_input, CONF_HOST: host}
+                if host:
+                    return await self.async_step_inputs()
+                return self.async_create_entry(data=self._base)
             options = user_input
         return self.async_show_form(
             step_id="init",
@@ -170,3 +178,16 @@ class SolvisOptionsFlow(OptionsFlow):
             ),
             errors=errors,
         )
+
+    async def async_step_inputs(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Home Assistant sensors whose values go to the controller (newer firmware)."""
+        if user_input is not None:
+            return self.async_create_entry(data={**self._base, **user_input})
+        options = self.config_entry.options
+        schema = {}
+        for key, (_address, kind) in INPUTS_TO_CONTROLLER.items():
+            device_class = "temperature" if kind == "temp" else "power"
+            schema[vol.Optional(key, description={"suggested_value": options.get(key)})] = selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class=device_class)
+            )
+        return self.async_show_form(step_id="inputs", data_schema=vol.Schema(schema))

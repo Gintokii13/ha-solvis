@@ -73,6 +73,13 @@ unter *Solvis → Konfigurieren* die IP-Adresse der Steuerung eintragen.
   (Heizkurve, Steilheit, feste Vorlauftemperaturen, Warmwasser-Vorrang u. a.),
   Schalter „Warmwasser Nachheizung“, „Störung Digitaleingang“, Anzahl Meldungen,
   Firmware SC und NBG.
+- **Neuere Firmware:** Antwortet die Steuerung auf die Register ab 34304, gibt es
+  zusätzlich Vorlauf, Rücklauf, Spreizung, Volumenstrom und Leistung des
+  Heizkreises. In einem zweiten Schritt der Optionen lassen sich Sensoren aus
+  Home Assistant wählen, deren Werte alle 15 s an die Steuerung gehen: Raumtemperatur
+  je Heizkreis und die Werte des Energiemanagers (PV-Überschuss, PV-Leistung,
+  Hausverbrauch, Einspeisung, Netzbezug). Lehnt die Steuerung ein Register ab, wird
+  es bis zum nächsten Neustart nicht mehr gesendet und im Log vermerkt.
 - **Registerliste:** Welche Register der offiziellen Solvis-Liste genutzt werden
   und welche bewusst nicht, steht in [modbus-register.md](modbus-register.md).
 - **Ohne Internet:** Laufende lokale Werte und Schalter arbeiten weiter. Beim
