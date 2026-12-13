@@ -79,7 +79,9 @@ class SolvisSchemaCard extends HTMLElement {
     const st = this._st(key);
     if (!st) return null;
     const v = parseFloat(st.state);
-    return Number.isNaN(v) ? null : v;
+    if (Number.isNaN(v)) return null;
+    // The card shows power in kW; users may display a power sensor in W.
+    return st.attributes?.unit_of_measurement === "W" ? v / 1000 : v;
   }
 
   _today(key) {
