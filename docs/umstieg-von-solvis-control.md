@@ -37,7 +37,7 @@ ab und unterscheiden sich je Installation.
 | HKR1–3 Pumpe (A3–A5) | Pumpe Heizkreis 1–3 | Prozent |
 | Mischer auf/zu (A6–A11), Brennerstatus (A12), Heizstab Stufe 2 & 3 (A13), Umschaltventil (A14) | Ausgang mit Namen laut Portal | standardmäßig nur aktiv, wenn belegt |
 | Brennermodulation (O1), Solarpumpen (O2/O3) | Analogausgänge laut Portal | |
-| Wärmepumpe Ladepumpe (O4) | Ladepumpe WP (zweite Entität gleichen Namens) | |
+| Wärmepumpe Ladepumpe (O4) | Ladepumpe WP Drehzahl | Prozent |
 | Warmwasserpumpe (O5) | Pumpe Warmwasser | |
 | Modus O1–O6 | Parameter-Sensoren der Ausgänge | Diagnose, standardmäßig deaktiviert |
 
