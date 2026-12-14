@@ -43,6 +43,31 @@ class SolvisSchemaCard extends HTMLElement {
     return {};
   }
 
+  static getConfigForm() {
+    const pick = (options) => ({ select: { mode: "dropdown", options } });
+    const auto = { value: "auto", label: "Automatisch erkennen" };
+    const labels = {
+      title: "Titel",
+      device_id: "Anlage",
+      heat_source: "Wärmeerzeuger",
+      solar: "Solar",
+      heating_circuits: "Heizkreise",
+    };
+    return {
+      schema: [
+        { name: "title", selector: { text: {} } },
+        { name: "device_id", selector: { device: { integration: "solvis" } } },
+        { name: "heat_source", selector: pick([auto,
+          { value: "heat_pump", label: "Wärmepumpe" },
+          { value: "burner", label: "Brenner (Gas/Öl)" },
+          { value: "hybrid", label: "Wärmepumpe + Brenner" }]) },
+        { name: "solar", selector: pick([auto, { value: "yes", label: "Ja" }, { value: "no", label: "Nein" }]) },
+        { name: "heating_circuits", selector: pick([auto, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }]) },
+      ],
+      computeLabel: (field) => labels[field.name],
+    };
+  }
+
   set hass(hass) {
     this._hass = hass;
     const map = this._collect();
@@ -158,8 +183,6 @@ class SolvisSchemaCard extends HTMLElement {
     const heatToday = this._today("sum_heatEnergyHeatPump");
     const copToday = heatToday && elecToday ? heatToday / elecToday : null;
     const dhwSet = n("set_dhwSetValue");
-    const hcMode = this._st("set_hc1Mode")?.state;
-    const reqHc1 = n("requirementHc1");
     const outdoor = n("outdoorTemp");
     const lastData = this._st("last_data")?.state;
 
@@ -168,51 +191,117 @@ class SolvisSchemaCard extends HTMLElement {
     else if (status === "Abtauen") statusDot = C.warn;
     else if (hpRunning) statusDot = C.ok;
 
-    const svg = `
-<svg viewBox="0 0 640 340" role="img" aria-label="Anlagenschema">
-  <!-- heating circuit -->
-  ${this._pipe("M270 110 H150 V75 H112", hcPump, true)}
-  ${this._pipe("M112 92 H130 V130 H270", hcPump, false)}
-  <g class="hit" data-key="pumpHc1">
-    <rect x="40" y="52" width="72" height="48" rx="6" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.4"/>
-    <path d="M54 58 V94 M66 58 V94 M78 58 V94 M90 58 V94 M102 58 V94" stroke="${C.line}" stroke-width="1.4"/>
-  </g>
-  ${this._pump(212, 110, hcPump, "pumpHc1")}
-  ${this._dot(150, 92, "hcFlow1", 160, 96)}
-  <text x="40" y="38" class="head">HEIZKREIS</text>
-  <text x="40" y="124" class="sub">${hcMode ?? ""}${reqHc1 !== null ? ` · Soll ${fmt(reqHc1, 0)}°` : ""}</text>
+    // Which parts the system has, read from the values it reports.
+    const pos = (k) => (n(k) ?? 0) > 0;
+    const cfg = this._config;
+    const source = cfg.heat_source ?? "auto";
+    const hasHp = source === "auto"
+      ? hpRunning || pos("sum_heatEnergyHeatPump") || pos("sum_electricalEnergyHeatPump")
+      : source !== "burner";
+    const burnerPower = n("burnerPower");
+    const burnerOn = pos("burnerPower") || pos("boiler");
+    const hasBurner = source === "auto"
+      ? burnerOn || pos("sum_heatEnergyGasBurner") || pos("sum_heatEnergyOilBurner") || pos("sum_runningTimeBurnerStage1")
+      : source !== "heat_pump";
+    const solarOn = pos("pumpSolar1");
+    const hasSolar = (cfg.solar ?? "auto") === "auto"
+      ? n("solarFlow") !== null || pos("sum_heatEnergySolar")
+      : cfg.solar === "yes";
+    const hcCount = Number(cfg.heating_circuits) || 0;
+    const hcs = [1, 2, 3].filter((i) => (hcCount ? i <= hcCount : i === 1 || n(`hcFlow${i}`) !== null));
 
-  <!-- heat pump -->
-  ${this._pipe("M150 236 H270", hpRunning && loadPump, true)}
-  ${this._pipe("M270 274 H150", hpRunning && loadPump, false)}
-  <g class="hit" data-key="hpPower">
-    <rect x="40" y="218" width="110" height="74" rx="10" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.4"/>
-    <circle cx="112" cy="255" r="24" fill="none" stroke="${hpRunning ? C.ink2 : C.line}" stroke-width="1.4"/>
-    <g${hpRunning ? ` class="spin" style="animation-duration:${fanMs}ms;animation-delay:${phase(fanMs)}"` : ""}>
-      <path d="M112 255 L112 236 M112 255 L128 265 M112 255 L96 265" stroke="${hpRunning ? C.ink2 : C.line}" stroke-width="1.4" stroke-linecap="round"/>
-    </g>
-    <rect x="52" y="230" width="26" height="14" rx="3" fill="none" stroke="${C.line}" stroke-width="1.2"/>
+    const parts = [];
+    let y = 38;
+    for (const i of hcs) {
+      const on = pos(`pumpHc${i}`);
+      const mode = this._st(`set_hc${i}Mode`)?.state;
+      const req = n(`requirementHc${i}`);
+      const room = n(`rs${i}`);
+      parts.push(`
+  ${this._pipe(`M270 ${y + 72} H150 V${y + 37} H112`, on, true)}
+  ${this._pipe(`M112 ${y + 54} H130 V${y + 92} H270`, on, false)}
+  <g class="hit" data-key="pumpHc${i}">
+    <rect x="40" y="${y + 14}" width="72" height="48" rx="6" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.4"/>
+    <path d="M54 ${y + 20} V${y + 56} M66 ${y + 20} V${y + 56} M78 ${y + 20} V${y + 56} M90 ${y + 20} V${y + 56} M102 ${y + 20} V${y + 56}" stroke="${C.line}" stroke-width="1.4"/>
   </g>
-  ${this._pump(212, 274, hpRunning && loadPump, "loadPumpHeatPump")}
-  ${this._dot(182, 236, "flowTempHS", 182, 226, "middle")}
-  ${this._dot(182, 274, "returnTempHS", 182, 292, "middle")}
-  <text x="40" y="206" class="head">WÄRMEPUMPE</text>
-  <text x="40" y="312" class="sub">${hpRunning ? `${fmt(hpPower)} kW Wärme · ${fmt(hz, 0)} Hz` : status ?? ""}</text>
+  ${this._pump(212, y + 72, on, `pumpHc${i}`)}
+  ${this._dot(150, y + 54, `hcFlow${i}`, 160, y + 58)}
+  <text x="40" y="${y}" class="head">HEIZKREIS${hcs.length > 1 ? ` ${i}` : ""}</text>
+  <text x="40" y="${y + 110}" class="sub">${mode ?? ""}${req !== null ? ` · Soll ${fmt(req, 0)}°` : ""}${room ? ` · Raum ${fmt(room)}°` : ""}</text>`);
+      y += 132;
+    }
+    if (hasHp) {
+      const hpOn = hpRunning && loadPump;
+      parts.push(`
+  ${this._pipe(`M150 ${y + 30} H270`, hpOn, true)}
+  ${this._pipe(`M270 ${y + 68} H150`, hpOn, false)}
+  <g class="hit" data-key="hpPower">
+    <rect x="40" y="${y + 12}" width="110" height="74" rx="10" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.4"/>
+    <circle cx="112" cy="${y + 49}" r="24" fill="none" stroke="${hpRunning ? C.ink2 : C.line}" stroke-width="1.4"/>
+    <g${hpRunning ? ` class="spin" style="transform-origin:112px ${y + 49}px;animation-duration:${fanMs}ms;animation-delay:${phase(fanMs)}"` : ""}>
+      <path d="M112 ${y + 49} L112 ${y + 30} M112 ${y + 49} L128 ${y + 59} M112 ${y + 49} L96 ${y + 59}" stroke="${hpRunning ? C.ink2 : C.line}" stroke-width="1.4" stroke-linecap="round"/>
+    </g>
+    <rect x="52" y="${y + 24}" width="26" height="14" rx="3" fill="none" stroke="${C.line}" stroke-width="1.2"/>
+  </g>
+  ${this._pump(212, y + 68, hpOn, "loadPumpHeatPump")}
+  ${this._dot(182, y + 30, "flowTempHS", 182, y + 20, "middle")}
+  ${this._dot(182, y + 68, "returnTempHS", 182, y + 86, "middle")}
+  <text x="40" y="${y}" class="head">WÄRMEPUMPE</text>
+  <text x="40" y="${y + 106}" class="sub">${hpRunning ? `${fmt(hpPower)} kW Wärme · ${fmt(hz, 0)} Hz` : status ?? ""}</text>`);
+      y += 126;
+    }
+    if (hasBurner) {
+      const fc = burnerOn ? C.hot : C.line;
+      parts.push(`
+  ${this._pipe(`M150 ${y + 30} H270`, burnerOn, true)}
+  ${this._pipe(`M270 ${y + 58} H150`, burnerOn, false)}
+  <g class="hit" data-key="burnerPower">
+    <rect x="40" y="${y + 12}" width="110" height="62" rx="10" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.4"/>
+    <path d="M95 ${y + 64} C82 ${y + 64} 78 ${y + 52} 84 ${y + 42} C86 ${y + 48} 90 ${y + 49} 91 ${y + 46} C89 ${y + 38} 94 ${y + 29} 100 ${y + 24} C100 ${y + 34} 112 ${y + 40} 110 ${y + 52} C109 ${y + 60} 103 ${y + 64} 95 ${y + 64} Z" fill="${burnerOn ? C.hot : "none"}" fill-opacity="${burnerOn ? 0.85 : 0}" stroke="${fc}" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <text x="40" y="${y}" class="head">BRENNER</text>
+  <text x="40" y="${y + 92}" class="sub">${burnerOn ? (burnerPower ? `${fmt(burnerPower)} kW` : "an") : "aus"}</text>`);
+      y += 112;
+    }
+    if (hasSolar) {
+      parts.push(`
+  ${this._pipe(`M150 ${y + 30} H230 V${y + 46} H270`, solarOn, true)}
+  ${this._pipe(`M270 ${y + 62} H150`, solarOn, false)}
+  <g class="hit" data-key="solarFlow">
+    <path d="M52 ${y + 70} L70 ${y + 14} H150 L132 ${y + 70} Z" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M61 ${y + 42} H141 M90 ${y + 14} L72 ${y + 70} M110 ${y + 14} L92 ${y + 70} M130 ${y + 14} L112 ${y + 70}" stroke="${C.line}" stroke-width="1.2"/>
+  </g>
+  ${this._pump(212, y + 62, solarOn, "pumpSolar1")}
+  ${this._dot(182, y + 30, "solarFlow", 182, y + 20, "middle")}
+  <text x="40" y="${y}" class="head">SOLAR</text>
+  <text x="40" y="${y + 88}" class="sub">${solarOn ? "Pumpe läuft" : ""}</text>`);
+      y += 108;
+    }
+
+    const pill = hasHp ? status : burnerOn ? "Heizt" : null;
+    if (!hasHp && burnerOn) statusDot = C.ok;
+    const tankBottom = Math.max(292, y - 26);
+    const th = tankBottom - 36;
+    const at = (f) => Math.round(36 + th * f);
+    const height = tankBottom + 44;
+
+    const svg = `
+<svg viewBox="0 0 640 ${height}" role="img" aria-label="Anlagenschema">
+  ${parts.join("")}
 
   <!-- storage tank -->
   <g class="hit" data-key="storageTankTop">
-    <rect x="270" y="36" width="100" height="256" rx="16" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.6"/>
+    <rect x="270" y="36" width="100" height="${th}" rx="16" fill="${C.card}" stroke="${C.ink2}" stroke-width="1.6"/>
     <rect x="306" y="50" width="28" height="12" rx="3" fill="none" stroke="${C.line}" stroke-width="1.2"/>
   </g>
-  ${this._dot(286, 84, "storageTankTop", 298, 88)}
-  ${this._dot(286, 140, "heatBufferTop", 298, 144)}
-  ${this._dot(286, 200, "storageTankReference", 298, 204)}
-  ${this._dot(286, 258, "heatBufferBottom", 298, 262)}
+  ${this._dot(286, at(0.19), "storageTankTop", 298, at(0.19) + 4)}
+  ${this._dot(286, at(0.41), "heatBufferTop", 298, at(0.41) + 4)}
+  ${this._dot(286, at(0.64), "storageTankReference", 298, at(0.64) + 4)}
+  ${this._dot(286, at(0.87), "heatBufferBottom", 298, at(0.87) + 4)}
   ${heater ? `<g class="hit" data-key="heatingElementStage">
-    <rect x="255" y="302" width="130" height="22" rx="11" fill="${C.warn}"/>
-    <text x="320" y="317" text-anchor="middle" class="chip" fill="${C.card}">Heizpatrone läuft</text>
+    <rect x="255" y="${tankBottom + 10}" width="130" height="22" rx="11" fill="${C.warn}"/>
+    <text x="320" y="${tankBottom + 25}" text-anchor="middle" class="chip" fill="${C.card}">Heizpatrone läuft</text>
   </g>` : ""}
-
   <!-- domestic hot water station -->
   ${this._pipe("M370 96 H420", dhwPump, true)}
   ${this._pipe("M420 164 H400 V250 H370", dhwPump, false)}
@@ -276,7 +365,7 @@ class SolvisSchemaCard extends HTMLElement {
   .solvis .note { font-size: 12px; color: ${C.mute}; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .solvis .num span { font-size: 12px; font-weight: 500; color: ${C.mute}; margin-left: 3px; font-stretch: 100%; }
   .solvis .flow { animation: solvis-flow ${FLOW_MS}ms linear infinite; }
-  .solvis .spin { transform-box: view-box; transform-origin: 112px 255px; animation: solvis-spin 2000ms linear infinite; }
+  .solvis .spin { transform-box: view-box; animation: solvis-spin 2000ms linear infinite; }
   @keyframes solvis-flow { to { stroke-dashoffset: -14; } }
   @keyframes solvis-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .solvis .flow { display: none; } .solvis .spin { animation: none; } }
@@ -285,15 +374,20 @@ class SolvisSchemaCard extends HTMLElement {
 <div class="solvis">
   <div class="top">
     <div class="title">${this._config.title ?? "Heizung"}</div>
-    ${status ? `<span class="status hit" data-key="statusHp"><i style="background:${statusDot}"></i>${status}</span>` : ""}
+    ${pill ? `<span class="status hit" data-key="${hasHp ? "statusHp" : "burnerPower"}"><i style="background:${statusDot}"></i>${pill}</span>` : ""}
     ${outdoor !== null ? `<span class="meta hit" data-key="outdoorTemp">Außen ${fmt(outdoor)}°</span>` : ""}
   </div>
   ${svg}
   <div class="kpis">
-    ${kpi("Heizleistung", fmt(hpPower), "kW", "hpPower", hpRunning && hpElec ? `aus ${fmt(hpElec)} kW Strom` : "")}
-    ${kpi("COP", hpRunning ? fmt(cop) : "–", copToday ? `heute ${fmt(copToday)}` : "", "hpElectricalInputPower")}
-    ${kpi("Strom", fmt(elecToday), "kWh heute", "sum_electricalEnergyHeatPump")}
-    ${kpi("Heizpatrone", fmt(heaterToday), "kWh heute", "sum_heatEnergyElectricalHeatingElement")}
+    ${[
+      hasHp && kpi("Heizleistung", fmt(hpPower), "kW", "hpPower", hpRunning && hpElec ? `aus ${fmt(hpElec)} kW Strom` : ""),
+      hasHp && kpi("COP", hpRunning ? fmt(cop) : "–", copToday ? `heute ${fmt(copToday)}` : "", "hpElectricalInputPower"),
+      hasHp && kpi("Strom", fmt(elecToday), "kWh heute", "sum_electricalEnergyHeatPump"),
+      hasBurner && kpi("Brenner", fmt(burnerOn ? burnerPower ?? 0 : 0), "kW", "burnerPower"),
+      hasBurner && kpi("Brenner-Wärme", fmt(this._today("sum_heatEnergyGasBurner") ?? this._today("sum_heatEnergyOilBurner")), "kWh heute", "sum_heatEnergyGasBurner"),
+      hasSolar && kpi("Solar", fmt(this._today("sum_heatEnergySolar")), "kWh heute", "sum_heatEnergySolar"),
+      this._has("sum_heatEnergyElectricalHeatingElement") && kpi("Heizpatrone", fmt(heaterToday), "kWh heute", "sum_heatEnergyElectricalHeatingElement"),
+    ].filter(Boolean).slice(0, 4).join("")}
   </div>
 </div>
 </ha-card>`;

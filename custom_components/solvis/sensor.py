@@ -59,6 +59,11 @@ CARD_KEYS = {
     "statusHp",
     "heatingElementStage",
     "pv2HeatPower",
+    "pumpHc2",
+    "pumpHc3",
+    "burnerPower",
+    "boiler",
+    "pumpSolar1",
 }
 
 

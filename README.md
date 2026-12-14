@@ -52,16 +52,21 @@ is not supported.
 
 The system schema card (`custom:solvis-schema-card`) is registered as a dashboard
 resource automatically (YAML resource mode: loaded as extra module instead).
-With more than one system, pick the system with `device_id` (the device ID from
-the device page URL):
+The card finds out which parts the system has (heat pump, gas or oil burner,
+solar, up to three heating circuits) from the values it reports. In the card
+editor every part can also be chosen by hand, and with more than one system the
+*Anlage* field picks which one to show. In YAML:
 
 ```yaml
 type: custom:solvis-schema-card
 title: Anlage
-device_id: 0123456789abcdef0123456789abcdef
+device_id: 0123456789abcdef0123456789abcdef  # optional, with more than one system
+heat_source: auto        # auto | heat_pump | burner | hybrid
+solar: auto              # auto | "yes" | "no"
+heating_circuits: auto   # auto | "1" | "2" | "3"
 ```
 
-The schema shows a heat pump with storage tank; other hydraulics are not drawn yet.
+The schema is a simplified view, not an exact hydraulic plan.
 
 ## Local access (optional)
 
