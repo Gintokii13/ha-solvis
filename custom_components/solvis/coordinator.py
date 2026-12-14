@@ -32,7 +32,7 @@ from .definitions import (
     counter_channels,
     logging_columns,
 )
-from .local import SolvisLocalCoordinator, io_value
+from .local import POWER_CHANNELS, SolvisLocalCoordinator, io_value
 from .modbus import ModbusError
 
 _LOGGER = logging.getLogger(__name__)
@@ -101,7 +101,10 @@ class SolvisCoordinator(DataUpdateCoordinator[SolvisData]):
         item = self.data.io_values.get(key) if self.data else None
         if item is not None and self.local_ok:
             value = io_value(item[0], self.local.data.inputs)
-            if value is not None:
+            # shortcut: a local 0 against a non-zero portal power is taken as "register not fed";
+            # right after the heat pump stops the portal shows its last value for up to a minute.
+            unfed = value == 0 and item[1] and item[0].id in POWER_CHANNELS
+            if value is not None and not unfed:
                 return item[0], value
         return item
 

@@ -187,3 +187,19 @@ async def test_setup_flow_asks_for_local_access(hass: HomeAssistant) -> None:
         result = await hass.config_entries.flow.async_configure(result["flow_id"], local)
     assert result["type"] == "create_entry"
     assert result["options"] == {CONF_HOST: "192.0.2.1", "port": 502}
+
+
+def test_power_register_not_fed_uses_portal() -> None:
+    from types import SimpleNamespace
+
+    from custom_components.solvis.coordinator import SolvisCoordinator
+
+    hp = Channel(230, "hpPower", "Therm. Leistung WP", "kW", 0.1, 1, None)
+    fake = SimpleNamespace(
+        data=SimpleNamespace(io_values={"hpPower": (hp, 3.2)}),
+        local_ok=True,
+        local=SimpleNamespace(data=SimpleNamespace(inputs={33544: 0})),
+    )
+    assert SolvisCoordinator.io_item(fake, "hpPower") == (hp, 3.2)  # register 0, portal 3.2
+    fake.local.data.inputs[33544] = 35
+    assert SolvisCoordinator.io_item(fake, "hpPower") == (hp, 3.5)  # register fed: local wins

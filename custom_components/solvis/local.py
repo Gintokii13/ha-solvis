@@ -58,6 +58,8 @@ IO_REGISTERS: dict[int, tuple[int, float | None]] = {
     230: (33544, None),  # heat pump thermal output, 0.1 kW
     232: (33548, 100),  # PV2Heat power, 0.1 kW -> W
 }
+# Some plants (e.g. gas hybrids) leave these power registers at 0 while the portal has values.
+POWER_CHANNELS = {229, 230, 232}
 
 
 def format_version(raw: int | None) -> str | None:

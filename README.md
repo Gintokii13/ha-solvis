@@ -52,6 +52,16 @@ is not supported.
 
 The system schema card (`custom:solvis-schema-card`) is registered as a dashboard
 resource automatically (YAML resource mode: loaded as extra module instead).
+With more than one system, pick the system with `device_id` (the device ID from
+the device page URL):
+
+```yaml
+type: custom:solvis-schema-card
+title: Anlage
+device_id: 0123456789abcdef0123456789abcdef
+```
+
+The schema shows a heat pump with storage tank; other hydraulics are not drawn yet.
 
 ## Local access (optional)
 
