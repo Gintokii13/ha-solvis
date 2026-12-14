@@ -26,6 +26,8 @@ const fmt = (v, d = 1) =>
     ? "–"
     : Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
 
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
 const FLOW_MS = 1800;
 const phase = (ms) => `-${Date.now() % ms}ms`;
 
@@ -33,6 +35,42 @@ class SolvisSchemaCard extends HTMLElement {
   setConfig(config) {
     this._config = config || {};
     this._sig = "";
+    this._pick = this._load();
+  }
+
+  // Choices made on the card itself, kept per browser.
+  _storeKey() {
+    return `solvis-schema-card:${this._config.title ?? ""}`;
+  }
+
+  _load() {
+    try {
+      return JSON.parse(localStorage.getItem(this._storeKey())) || {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  _choose(field, value) {
+    this._pick = { ...this._pick, [field]: value };
+    try {
+      localStorage.setItem(this._storeKey(), JSON.stringify(this._pick));
+    } catch (e) {
+      /* storage unavailable: keep the choice until reload */
+    }
+    this._sig = "";
+    this.hass = this._hass;
+  }
+
+  _devices() {
+    const found = new Map();
+    for (const [id, st] of Object.entries(this._hass.states)) {
+      const reg = this._hass.entities?.[id];
+      if (!st.attributes?.solvis_key || !reg?.device_id || reg.platform !== "solvis") continue;
+      const dev = this._hass.devices?.[reg.device_id];
+      found.set(reg.device_id, dev?.name_by_user || dev?.name || reg.device_id);
+    }
+    return [...found].map(([id, name]) => ({ id, name }));
   }
 
   getCardSize() {
@@ -83,7 +121,11 @@ class SolvisSchemaCard extends HTMLElement {
   _collect() {
     const map = {};
     const hass = this._hass;
-    const device = this._config.device_id;
+    const devices = this._devices();
+    const wanted = this._pick?.device_id || this._config.device_id;
+    const device = devices.some((d) => d.id === wanted) ? wanted : devices[0]?.id;
+    this._deviceList = devices;
+    this._device = device;
     for (const [id, st] of Object.entries(hass.states)) {
       const key = st.attributes?.solvis_key;
       if (!key) continue;
@@ -194,7 +236,7 @@ class SolvisSchemaCard extends HTMLElement {
     // Which parts the system has, read from the values it reports.
     const pos = (k) => (n(k) ?? 0) > 0;
     const cfg = this._config;
-    const source = cfg.heat_source ?? "auto";
+    const source = this._pick?.heat_source || cfg.heat_source || "auto";
     const hasHp = source === "auto"
       ? hpRunning || pos("sum_heatEnergyHeatPump") || pos("sum_electricalEnergyHeatPump")
       : source !== "burner";
@@ -345,12 +387,14 @@ class SolvisSchemaCard extends HTMLElement {
 <style>
   .solvis { background: ${C.card}; border-radius: 16px; padding: 18px 18px 14px; color: ${C.ink};
     font-family: var(--solvis-font, "Archivo", var(--primary-font-family, sans-serif)); }
-  .solvis .top { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .solvis .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 4px; }
   .solvis .title { font-family: "Instrument Serif", Georgia, serif; font-size: 30px; line-height: 1; flex: 1; }
   .solvis .status { display: inline-flex; align-items: center; gap: 6px; background: ${C.paper};
     border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; color: ${C.ink2}; }
   .solvis .status i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   .solvis .meta { font-size: 12px; color: ${C.mute}; }
+  .solvis .pick { font: inherit; font-size: 12px; font-weight: 700; color: ${C.ink2}; background: ${C.paper};
+    border: none; border-radius: 999px; padding: 4px 8px; cursor: pointer; max-width: 160px; }
   .solvis svg { width: 100%; height: auto; display: block; margin: 6px 0 4px; }
   .solvis svg text { font-family: inherit; }
   .solvis .head { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; fill: ${C.ink2}; }
@@ -374,6 +418,13 @@ class SolvisSchemaCard extends HTMLElement {
 <div class="solvis">
   <div class="top">
     <div class="title">${this._config.title ?? "Heizung"}</div>
+    ${this._deviceList.length > 1 ? `<select class="pick" data-field="device_id" aria-label="Anlage">
+      ${this._deviceList.map((d) => `<option value="${d.id}"${d.id === this._device ? " selected" : ""}>${esc(d.name)}</option>`).join("")}
+    </select>` : ""}
+    <select class="pick" data-field="heat_source" aria-label="Ansicht">
+      ${[["auto", "Automatisch"], ["heat_pump", "Wärmepumpe"], ["burner", "Brenner"], ["hybrid", "WP + Brenner"]]
+        .map(([v, l]) => `<option value="${v}"${v === source ? " selected" : ""}>${l}</option>`).join("")}
+    </select>
     ${pill ? `<span class="status hit" data-key="${hasHp ? "statusHp" : "burnerPower"}"><i style="background:${statusDot}"></i>${pill}</span>` : ""}
     ${outdoor !== null ? `<span class="meta hit" data-key="outdoorTemp">Außen ${fmt(outdoor)}°</span>` : ""}
   </div>
@@ -392,6 +443,10 @@ class SolvisSchemaCard extends HTMLElement {
 </div>
 </ha-card>`;
 
+    this.querySelectorAll("select.pick").forEach((el) => {
+      el.addEventListener("click", (ev) => ev.stopPropagation());
+      el.addEventListener("change", () => this._choose(el.dataset.field, el.value));
+    });
     this.querySelectorAll(".hit").forEach((el) => {
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
