@@ -167,3 +167,23 @@ async def test_options_inputs_step(hass: HomeAssistant) -> None:
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"em_power_to_use": "sensor.b"})
     # Fields left empty are removed, so a cleared sensor stops being sent.
     assert entry.options == {"allow_write": True, CONF_HOST: "192.0.2.1", "port": 502, "em_power_to_use": "sensor.b"}
+
+
+async def test_setup_flow_asks_for_local_access(hass: HomeAssistant) -> None:
+    flow = "custom_components.solvis.config_flow"
+    devices = [{"deviceId": DEVICE, "deviceLabel": "Anlage"}]
+    local = {CONF_HOST: "192.0.2.1", "port": 502}
+    with (
+        patch(f"{flow}.SolvisPortalClient.async_login", AsyncMock()),
+        patch(f"{flow}.SolvisPortalClient.get_owned_devices", AsyncMock(return_value=devices)),
+        patch(f"{flow}._check_modbus", AsyncMock(side_effect=["modbus_unreachable", None])),
+        patch("custom_components.solvis.async_setup_entry", AsyncMock(return_value=True)),
+    ):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": "a@b.c", "password": "x"})
+        assert result["step_id"] == "local"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], local)
+        assert result["errors"] == {CONF_HOST: "modbus_unreachable"}
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], local)
+    assert result["type"] == "create_entry"
+    assert result["options"] == {CONF_HOST: "192.0.2.1", "port": 502}

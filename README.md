@@ -1,8 +1,16 @@
+<p align="center"><img src="docs/images/icon.png" width="96" alt=""></p>
+
 # Solvis for Home Assistant
 
 Custom integration for Solvis heating systems with a SolvisControl 3 controller.
 It reads the SolvisPortal (cloud) and, optionally, the controller itself in the
 local network (Modbus TCP).
+
+![Plant schema card with example values](docs/images/schema-card.png)
+
+> Community project, not affiliated with or endorsed by Solvis. "Solvis" and
+> "SolvisControl" are names of their respective owner and are used here only to
+> say which systems the integration works with.
 
 ## Features
 
@@ -49,8 +57,8 @@ resource automatically (YAML resource mode: loaded as extra module instead).
 
 1. On the controller enable Modbus TCP: *Other → Modbus → SmartHome/GLT*, mode
    *write* (installer menu). *Read* is enough for values only.
-2. *Settings → Devices & services → Solvis → Configure*: enter the IP address of
-   the controller (port 502).
+2. Enter the IP address of the controller (port 502) in the last step of the
+   setup, or later under *Settings → Devices & services → Solvis → Configure*.
 
 Values the controller offers locally then come from the controller every 15 s;
 everything else (counters, messages, heat pump details) still comes from the

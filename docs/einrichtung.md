@@ -26,8 +26,9 @@ muss das Portal erreichbar sein. Modbus ersetzt also nicht die Cloud, es ergänz
    Auswahl.
 3. Optional lokal: am Regler Modbus TCP einschalten (*Sonstiges → Modbus →
    SmartHome/GLT*, Modus *Schreiben* nur, wenn Parameter geändert werden sollen).
-   Danach unter *Solvis → Konfigurieren* die IP-Adresse des Reglers und Port 502
-   eintragen. Die Verbindung wird beim Speichern geprüft.
+   Die IP-Adresse des Reglers und Port 502 fragt die Einrichtung im letzten
+   Schritt ab; leer lassen heißt nur Portal. Nachtragen oder ändern geht jederzeit
+   unter *Solvis → Konfigurieren*. Die Verbindung wird beim Speichern geprüft.
 
 ## Mehrere Anlagen
 

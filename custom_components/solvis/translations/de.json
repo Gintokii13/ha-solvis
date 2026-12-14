@@ -20,13 +20,23 @@
         "data": {
           "password": "Passwort"
         }
+      },
+      "local": {
+        "title": "Lokaler Zugriff (optional)",
+        "description": "Leer lassen, um nur das SolvisPortal zu nutzen. Mit der IP-Adresse der Steuerung liest Home Assistant die Werte alle 15 s im eigenen Netz und schickt Änderungen direkt. Vorher Modbus TCP in der Steuerung einschalten: Sonstiges > Modbus > SmartHome/GLT, Modus „Schreiben“, wenn Einstellungen änderbar sein sollen. Lässt sich auch später unter Konfigurieren eintragen.",
+        "data": {
+          "host": "IP-Adresse der Steuerung",
+          "port": "Modbus-Port"
+        }
       }
     },
     "error": {
       "invalid_auth": "E-Mail oder Passwort falsch.",
       "cannot_connect": "SolvisPortal nicht erreichbar.",
       "mfa": "Zwei-Faktor-Anmeldung wird nicht unterstützt.",
-      "no_devices": "Im Konto ist keine Anlage gekoppelt."
+      "no_devices": "Im Konto ist keine Anlage gekoppelt.",
+      "modbus_unreachable": "Die Steuerung antwortet unter dieser Adresse und diesem Port nicht.",
+      "modbus_refused": "Die Steuerung lehnt die Anfrage ab. Ist Modbus TCP auf Lesen oder Schreiben gestellt?"
     },
     "abort": {
       "already_configured": "Diese Anlage ist bereits eingerichtet.",

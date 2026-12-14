@@ -20,13 +20,23 @@
         "data": {
           "password": "Password"
         }
+      },
+      "local": {
+        "title": "Local access (optional)",
+        "description": "Leave empty to use the SolvisPortal only. With the controller's IP address Home Assistant reads values every 15 s in your own network and sends changes directly. First enable Modbus TCP on the controller: Sonstiges > Modbus > SmartHome/GLT, mode \"Schreiben\" if settings should be changeable. You can also add this later under Configure.",
+        "data": {
+          "host": "IP address of the controller",
+          "port": "Modbus port"
+        }
       }
     },
     "error": {
       "invalid_auth": "Invalid email or password.",
       "cannot_connect": "Cannot reach the SolvisPortal.",
       "mfa": "Multi-factor login is not supported.",
-      "no_devices": "No system is paired with this account."
+      "no_devices": "No system is paired with this account.",
+      "modbus_unreachable": "The controller does not answer on this address and port.",
+      "modbus_refused": "The controller refused the request. Is Modbus TCP set to read or write?"
     },
     "abort": {
       "already_configured": "This system is already configured.",

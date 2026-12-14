@@ -49,6 +49,7 @@ class SolvisConfigFlow(ConfigFlow, domain=DOMAIN):
         self._email: str | None = None
         self._password: str | None = None
         self._devices: list[dict[str, Any]] = []
+        self._device: dict[str, Any] = {}
 
     async def _login(self, email: str, password: str) -> tuple[list[dict[str, Any]], str | None]:
         client = SolvisPortalClient(async_get_clientsession(self.hass), email, password)
@@ -77,24 +78,52 @@ class SolvisConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._password = user_input[CONF_PASSWORD]
                 self._devices = devices
                 if len(devices) == 1:
-                    return await self._create(devices[0])
+                    return await self._select(devices[0])
                 return await self.async_step_device()
         return self.async_show_form(step_id="user", data_schema=_USER_SCHEMA, errors=errors)
 
     async def async_step_device(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             device = next(d for d in self._devices if _device_id(d) == user_input[CONF_DEVICE_ID])
-            return await self._create(device)
+            return await self._select(device)
         options = {_device_id(d): _device_label(d) for d in self._devices if _device_id(d)}
         return self.async_show_form(
             step_id="device",
             data_schema=vol.Schema({vol.Required(CONF_DEVICE_ID): vol.In(options)}),
         )
 
-    async def _create(self, device: dict[str, Any]) -> ConfigFlowResult:
-        device_id = _device_id(device)
-        await self.async_set_unique_id(device_id)
+    async def _select(self, device: dict[str, Any]) -> ConfigFlowResult:
+        await self.async_set_unique_id(_device_id(device))
         self._abort_if_unique_id_configured()
+        self._device = device
+        return await self.async_step_local()
+
+    async def async_step_local(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Optional local access over Modbus TCP; can also be set later in the options."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host = (user_input.get(CONF_HOST) or "").strip()
+            if not host:
+                return self._create(self._device, {})
+            error = await _check_modbus(host, user_input[CONF_PORT])
+            if not error:
+                return self._create(self._device, {CONF_HOST: host, CONF_PORT: user_input[CONF_PORT]})
+            errors[CONF_HOST] = error
+        return self.async_show_form(
+            step_id="local",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_HOST): str,
+                    vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
+                        vol.Coerce(int), vol.Range(min=1, max=65535)
+                    ),
+                }
+            ),
+            errors=errors,
+        )
+
+    def _create(self, device: dict[str, Any], options: dict[str, Any]) -> ConfigFlowResult:
+        device_id = _device_id(device)
         return self.async_create_entry(
             title=_device_label(device),
             data={
@@ -103,6 +132,7 @@ class SolvisConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_DEVICE_ID: device_id,
                 CONF_DEVICE_LABEL: _device_label(device),
             },
+            options=options,
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
