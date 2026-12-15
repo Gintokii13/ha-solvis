@@ -118,7 +118,10 @@ async def async_setup_entry(
         inputs = coordinator.local.data.inputs if coordinator.local_ok else {}
         for offset, (key, name, unit) in enumerate(_HC_VALUES):
             if REG_HC + offset in inputs:
-                entities.append(SolvisLocalSensor(coordinator, key, name, REG_HC + offset, _tenth, unit))
+                sensor = SolvisLocalSensor(coordinator, key, name, REG_HC + offset, _tenth, unit)
+                # Only measured with a SolvisLeo; other systems report estimates or nothing.
+                sensor._attr_entity_registry_enabled_default = False
+                entities.append(sensor)
         if REG_EM_STATUS in inputs:
             entities.append(
                 SolvisLocalSensor(coordinator, "em_status", "Energiemanager Verbindung", REG_EM_STATUS, int)

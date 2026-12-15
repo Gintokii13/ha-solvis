@@ -250,7 +250,7 @@ class SolvisSchemaCard extends HTMLElement {
       ? n("solarFlow") !== null || pos("sum_heatEnergySolar")
       : cfg.solar === "yes";
     const hcCount = Number(cfg.heating_circuits) || 0;
-    const hcs = [1, 2, 3].filter((i) => (hcCount ? i <= hcCount : i === 1 || n(`hcFlow${i}`) !== null));
+    const hcs = [1, 2, 3].filter((i) => (hcCount ? i <= hcCount : i === 1 || n(`hcFlow${i}`) !== null || pos(`rs${i}`) || pos(`pumpHc${i}`)));
 
     const parts = [];
     let y = 38;
@@ -338,8 +338,8 @@ class SolvisSchemaCard extends HTMLElement {
   </g>
   ${this._dot(286, at(0.19), "storageTankTop", 298, at(0.19) + 4)}
   ${this._dot(286, at(0.41), "heatBufferTop", 298, at(0.41) + 4)}
-  ${this._dot(286, at(0.64), "storageTankReference", 298, at(0.64) + 4)}
-  ${this._dot(286, at(0.87), "heatBufferBottom", 298, at(0.87) + 4)}
+  ${this._dot(286, at(0.64), "heatBufferBottom", 298, at(0.64) + 4)}
+  ${this._dot(286, at(0.87), "storageTankReference", 298, at(0.87) + 4)}
   ${heater ? `<g class="hit" data-key="heatingElementStage">
     <rect x="255" y="${tankBottom + 10}" width="130" height="22" rx="11" fill="${C.warn}"/>
     <text x="320" y="${tankBottom + 25}" text-anchor="middle" class="chip" fill="${C.card}">Heizpatrone läuft</text>
@@ -370,7 +370,7 @@ class SolvisSchemaCard extends HTMLElement {
   <text x="456" y="206" class="sub">${dhwSet !== null ? `Soll ${fmt(dhwSet, 0)}°` : ""}${dhwFlow > 0 ? ` · ${fmt(dhwFlow)} l/min` : ""}</text>
 
   <!-- PV2Heat -->
-  ${this._has("pv2HeatPower") ? `
+  ${pos("pv2HeatPower") || pos("sum_heatEnergyPv2heat") || pos("sum_runningTimePv2heat") ? `
     ${this._pipe("M470 280 H370", pv2On, true)}
     <g class="hit" data-key="pv2HeatPower">
       <rect x="470" y="264" width="80" height="32" rx="8" fill="${C.card}" stroke="${pv2On ? C.ink2 : C.line}" stroke-width="1.4"/>

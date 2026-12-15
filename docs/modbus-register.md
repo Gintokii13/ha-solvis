@@ -27,7 +27,7 @@ Integration nutzt sie, sobald die Steuerung sie anbietet.
 | Register | Inhalt | In der Integration |
 |---|---|---|
 | 34304–34306 | Raumfühler Heizkreis 1–3 | Temperatursensor aus Home Assistant, in den Optionen wählbar; Schreibzugriff muss in der Steuerung freigegeben sein |
-| 34316–34320 | Vorlauf, Rücklauf, Spreizung, Volumenstrom, Leistung des Heizkreises | Sensoren, wenn die Steuerung beim Start antwortet |
+| 34316–34320 | Vorlauf, Rücklauf, Spreizung, Volumenstrom, Leistung des Heizkreises | Sensoren, wenn die Steuerung beim Start antwortet; standardmäßig deaktiviert, weil nur ein SolvisLeo diese Werte misst (andere Systeme haben keinen Rücklauffühler im Heizkreis) |
 | 34560–34569 | Energiemanager: Überschuss, PV-Leistung, Hausverbrauch, Einspeisung, Netzbezug (je 32 Bit, W) | Leistungssensoren aus Home Assistant, in den Optionen wählbar; negative Werte werden als 0 gesendet |
 | 34570 | Verbindungsstatus Energiemanager | Diagnose-Sensor, wenn die Steuerung beim Start antwortet |
 

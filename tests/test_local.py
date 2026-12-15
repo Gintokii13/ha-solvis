@@ -110,9 +110,8 @@ async def test_local_values_and_writes(hass: HomeAssistant) -> None:
         assert hass.states.get(ents[f"{DEVICE}_local_messages"]).state == "2"
         assert hass.states.get(ents[f"{DEVICE}_local_digin_error"]).state == "off"
 
-        # Newer firmware: heating circuit values read, Home Assistant values handed over.
-        assert hass.states.get(ents[f"{DEVICE}_local_hc_flow"]).state == "35.2"
-        assert hass.states.get(ents[f"{DEVICE}_local_hc_power"]).state == "3.6"
+        # Newer firmware: heating circuit values exist but start disabled (measured only by a SolvisLeo).
+        assert reg.async_get(ents[f"{DEVICE}_local_hc_flow"]).disabled_by is er.RegistryEntryDisabler.INTEGRATION
         assert f"{DEVICE}_local_em_status" not in ents
         assert (34304, 214) in fake.writes
         assert (34560, 0) in fake.writes and (34561, 1500) in fake.writes
